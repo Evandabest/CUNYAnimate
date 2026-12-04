@@ -1,5 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { QUESTION_MAX_LENGTH, sourceReviewChannels, workspaceChannels, workspaceFailure, type ConnectionState, type CourseQuestion, type CourseWorkspaceAdapter, type SourceReviewAdapter } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, lessonJobChannels, sourceReviewChannels, workspaceChannels, workspaceFailure, type ConnectionState, type CourseQuestion, type CourseWorkspaceAdapter, type LessonJobsAdapter, type SourceReviewAdapter } from '../shared/desktop';
 
 function isId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -26,7 +26,7 @@ function questionArgs(args: unknown[]): args is [CourseQuestion] {
 }
 
 export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, review: SourceReviewAdapter & { invalidate: () => void },
-  isAppFrame: (event: IpcMainInvokeEvent) => boolean) {
+  jobs: LessonJobsAdapter, isAppFrame: (event: IpcMainInvokeEvent) => boolean) {
   const invalid = workspaceFailure('invalid_request', 'Select a valid Brightspace item or try again.');
   const invalidConnection = (): ConnectionState => ({
     contract_version: '1.0.0', state: 'error', account_id: null, updated_at: new Date().toISOString(), error: invalid.error,
@@ -54,4 +54,7 @@ export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, rev
   handle(sourceReviewChannels.discardPreview, idArgs, review.discardPreview);
   handle(sourceReviewChannels.approvePreview, idArgs, review.approvePreview);
   handle(sourceReviewChannels.openPreviewSource, sourceArgs, review.openPreviewSource);
+  handle(lessonJobChannels.getLessonJob, idArgs, jobs.getLessonJob);
+  handle(lessonJobChannels.cancelLessonJob, idArgs, jobs.cancelLessonJob);
+  handle(lessonJobChannels.retryLessonJob, idArgs, jobs.retryLessonJob);
 }

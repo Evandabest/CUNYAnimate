@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type DesktopApi, type SourcePreview } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type DesktopApi, type LessonJob, type SourcePreview } from '../shared/desktop';
+import { LessonJobPanel } from './lesson-job';
 
 declare global {
   interface Window {
@@ -202,6 +203,7 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
   const [question, setQuestion] = useState('');
   const [validation, setValidation] = useState('');
   const [preview, setPreview] = useState<SourcePreview>();
+  const [job, setJob] = useState<LessonJob>();
   const [approved, setApproved] = useState(false);
   const [approving, setApproving] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -305,16 +307,22 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
     try {
       const result = await desktop.approvePreview(previewId);
       if (!active.current || visiblePreview.current !== previewId) return;
-      if (result.ok && result.value.previewId === previewId) setApproved(true);
-      else if (!result.ok && ['preview_refresh_required', 'preview_not_found'].includes(result.error.code)) {
-        clearFeedback();
-        setFeedback('The passages changed or expired. Review sources again before approving.');
-      } else setFeedback(result.ok ? 'The approval could not be verified.' : result.error.message);
+      if (result.ok && result.value.previewId === previewId) {
+        setApproved(true);
+        if (result.value.job) setJob(result.value.job);
+      } else if (!result.ok && result.error.code === 'session_expired') reconnect();
+      else if (!result.ok && ['preview_refresh_required', 'preview_not_found'].includes(result.error.code)) refreshApproval();
+      else setFeedback(result.ok ? 'The approval could not be verified.' : result.error.message);
     } catch {
       if (active.current && visiblePreview.current === previewId) setFeedback('Could not approve the source preview. Try again.');
     } finally {
       if (active.current && visiblePreview.current === previewId) setApproving(false);
     }
+  }
+
+  function refreshApproval() {
+    clearFeedback();
+    setFeedback('The passages changed or expired. Review sources again before approving.');
   }
 
   async function openSource(previewId: string, sourceDocumentId: string) {
@@ -388,12 +396,12 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
               </li>
             ))}
           </ol>
-          {desktop.mode === 'fixture' && !approved && <button type="button" aria-disabled={approving || undefined}
-            onClick={() => void approve(preview.previewId)}>{approving ? 'Approving…' : 'Approve sample sources'}</button>}
-          {approved && <p role="status">Sample sources approved.</p>}
-          {desktop.mode === 'brightspace' && <p className="hint">Lesson generation will be available when the local job service is connected.</p>}
+          {!approved && <button type="button" aria-disabled={approving || undefined}
+            onClick={() => void approve(preview.previewId)}>{approving ? 'Approving…' : desktop.mode === 'fixture' ? 'Approve sample sources' : 'Approve and generate lesson'}</button>}
+          {approved && desktop.mode === 'fixture' && <p role="status">Sample sources approved.</p>}
         </section>
       )}
+      {job && <LessonJobPanel key={job.jobId} initialJob={job} desktop={desktop} reconnect={reconnect} refreshSources={refreshApproval} />}
     </section>
   );
 }
