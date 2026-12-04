@@ -1,0 +1,2 @@
+-r ../ca204/requirements.txt
+edge-tts>=7.2,<8
