@@ -1,0 +1,157 @@
+{
+  "candidates": [
+    [
+      "687fca94ccff56ed85ab7b4b6af34d7436055255",
+      "none"
+    ]
+  ],
+  "definitions": {
+    "completion_rate": "successful logical submissions / all submitted lessons (cold_start and subsequent rows). Interrupted rows are reported under recovery and are not in this denominator.",
+    "latency": "Request-to-playable seconds over successful submissions, including time across retries. Nearest-rank percentiles."
+  },
+  "label": "Synthetic preparation, not candidate results. Fake worker, no installer, no live provider.",
+  "modes": {
+    "controlled_synthetic": {
+      "captions_sources": {
+        "both": 10,
+        "captions_loaded": 10,
+        "completed": 10,
+        "sources_loaded": 10
+      },
+      "completion": {
+        "rate": 1.0,
+        "submitted": 10,
+        "successful": 10
+      },
+      "failures_by_stage": {},
+      "latency": {
+        "cold_start": {
+          "n": 4,
+          "p50": null,
+          "p95": null,
+          "raw_seconds": [
+            0.012,
+            0.012,
+            0.012,
+            0.014
+          ]
+        },
+        "overall": {
+          "n": 10,
+          "p50": 0.012,
+          "p95": null,
+          "raw_seconds": [
+            0.011,
+            0.012,
+            0.012,
+            0.012,
+            0.012,
+            0.012,
+            0.012,
+            0.012,
+            0.012,
+            0.014
+          ]
+        },
+        "subsequent": {
+          "n": 6,
+          "p50": 0.012,
+          "p95": null,
+          "raw_seconds": [
+            0.011,
+            0.012,
+            0.012,
+            0.012,
+            0.012,
+            0.012
+          ]
+        }
+      },
+      "recovery": {
+        "by_interrupt_stage": {
+          "rendering": {
+            "n": 2,
+            "recovered": 2
+          },
+          "synthesis": {
+            "n": 2,
+            "recovered": 2
+          }
+        },
+        "first_visible_states": {
+          "failed:job_interrupted": 4
+        },
+        "n": 4,
+        "rate": 1.0,
+        "recovered": 4,
+        "retry_possible": 4
+      },
+      "retries": {
+        "rows_needing_assistance": 0,
+        "rows_with_retries": 0,
+        "total_retries": 0
+      },
+      "sample_counts": {
+        "by_trial_type": {
+          "cold_start": {
+            "completed": 4,
+            "n": 4
+          },
+          "interrupted": {
+            "completed": 0,
+            "n": 4
+          },
+          "subsequent": {
+            "completed": 6,
+            "n": 6
+          }
+        },
+        "total": 14
+      },
+      "thresholds": [
+        {
+          "id": "completion_all_repeat",
+          "metric": "completion_rate",
+          "n": 10,
+          "observed": 1.0,
+          "op": ">=",
+          "source": "'Completion and quality': require all four repeated submissions to complete",
+          "status": "pass",
+          "target": 1.0
+        },
+        {
+          "id": "playable_p95_seconds",
+          "metric": "latency_p95_seconds",
+          "n": 10,
+          "note": "p95 needs 20 samples; raw values are in the latency table.",
+          "observed": null,
+          "op": "<=",
+          "source": "'Local performance': planner-to-playable p95 at or below 35 s. The installed end-to-end target is still pending a wired installer.",
+          "status": "insufficient_samples",
+          "target": 35
+        },
+        {
+          "id": "interruption_recovery_rate",
+          "metric": "recovery_rate",
+          "n": 4,
+          "observed": 1.0,
+          "op": ">=",
+          "source": "No numeric Wave 05 target. Derived from CA-503-RESULTS.md recovery section: every interrupted job shows job_interrupted, leaves no partial media and allows a fresh attempt.",
+          "status": "pass",
+          "target": 1.0
+        },
+        {
+          "id": "captions_and_sources_on_completed",
+          "metric": "captions_sources_rate",
+          "n": 10,
+          "observed": 1.0,
+          "op": ">=",
+          "source": "'Completion and quality': zero unapproved citations; captions and source metadata must load on every completed run (CA-603 step 3).",
+          "status": "pass",
+          "target": 1.0
+        }
+      ]
+    }
+  },
+  "thresholds_source": "docs/implementation/wave-05-release-candidate/CA-504-BENCHMARK.md, section 'Provisional targets'"
+}
