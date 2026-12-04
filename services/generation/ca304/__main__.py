@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--browser", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--storyboard", type=Path, help="Frozen JSON from CA-204. Defaults to the stack fixture.")
-    parser.add_argument("--azure", action="store_true", help="Send the storyboard narration to Azure Speech.")
+    parser.add_argument("--azure", action="store_true", help="Send authorized storyboard narration to Azure Speech.")
     options = parser.parse_args()
     try:
         if options.storyboard:
@@ -34,7 +34,7 @@ def main():
         else:
             evidence = evidence_fixture()
             frozen = FixtureStoryboardPlanner().plan(evidence, evidence["question"], OutputBudget())
-        voice = AzureVoice() if options.azure else FixtureVoice(FIXTURE_NARRATION)
+        voice = AzureVoice(processing_permitted=True) if options.azure else FixtureVoice(FIXTURE_NARRATION)
         options.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         manifest = render_storyboard(
             frozen, options.work_dir, voice, ToolkitRenderer(options.toolkit, options.browser),

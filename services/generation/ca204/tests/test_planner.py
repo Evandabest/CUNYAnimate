@@ -139,6 +139,7 @@ def test_openai_skips_call_without_matching_valid_evidence_and_permission(inputs
     provider = Mock()
     planner = OpenAIStoryboardPlanner("configured-model", provider)
     assert planner.plan(evidence, question, budget) == PlanningError("processing_not_permitted")
+    assert planner.plan(evidence, question, budget, processing_permitted=False) == PlanningError("processing_not_permitted")
     assert planner.plan(evidence, "A different question", budget, processing_permitted=True) == PlanningError("invalid_evidence")
     empty = evidence_fixture("empty")
     assert planner.plan(empty, question, budget, processing_permitted=True) == PlanningError("insufficient_evidence")

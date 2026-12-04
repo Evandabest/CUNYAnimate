@@ -76,7 +76,9 @@ def _azure_request(key, region, voice, text, destination):
 
 
 class AzureVoice:
-    def __init__(self):
+    def __init__(self, *, processing_permitted: bool = False):
+        if processing_permitted is not True:
+            raise ValueError("Azure Speech processing requires permission for this narration.")
         key = os.getenv("AZURE_SPEECH_KEY")
         region = os.getenv("AZURE_SPEECH_REGION", "")
         if not key or not re.fullmatch(r"[a-z0-9]{1,32}", region):
