@@ -1,6 +1,6 @@
-# CA-604 lesson quality and cost review
+# CA-604 lesson quality review
 
-The packaged-candidate review is pending. The Wave 06 handoff still needs the qualified installer and its checksum, the approved provider configuration and protocol, and the USD budget cap. The reference batch below uses synthetic material prepared for CA-604. The CA-504 benchmark remains the comparison baseline.
+The packaged-candidate review is pending the qualified installer and its checksum, the approved provider configuration, and the pilot protocol. The reference batch uses synthetic material prepared for CA-604. The CA-504 benchmark remains the comparison baseline. Paid-cost measurement is waived for the hackathon-provided API key.
 
 ## Synthetic reference batch
 
@@ -32,11 +32,11 @@ PY
 
 ## Attempt and playback records
 
-Record the candidate SHA and installer SHA-256, OS build and hardware, renderer and speech versions, OpenAI model, speech provider and voice, approval reference, and USD cap. Use a separate report for each candidate and provider configuration. Keep the approved source revision and the published video ID with each reviewed case.
+Record the candidate SHA and installer SHA-256, OS build and hardware, renderer and speech versions, OpenAI model, speech provider and voice, and approval reference. Use a separate report for each candidate and provider configuration. Keep the approved source revision and the published video ID with each reviewed case.
 
-| Case | Submission ID | Attempt ID and number | Outcome and video ID | Stage times (s) | Failure category and synthetic reproduction | Usage or billing evidence reference |
-| --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |
+| Case | Submission ID | Attempt ID and number | Outcome and video ID | Stage times (s) | Failure category and synthetic reproduction |
+| --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |
 
 Play every completed video with captions in the installed app. Score each check as pass or fail after review. Record a missing measurement as pending. For each failure, record the time or scene, expected result, observed result and steps to reproduce with the synthetic PDF.
 
@@ -49,18 +49,13 @@ Play every completed video with captions in the installed app. Score each check 
 - At the first and second claps, record the spoken cue and visible change times alongside the WebVTT times. Check caption text against the audio. Look for cutoffs, overlap and drift. Compare the final scene and last caption end with the measured media duration and the end of the narration. The Wave 05 local comparison allows up to two video frames of visual cue offset.
 - Calibrate reviewers with a known-good cue and a synthetic change. For the queue, cite page 3 for FIFO and expect a citation failure. For the counter, move the second caption and visual change 300 ms after its spoken cue at 30 fps and expect a cue-alignment failure. Ask the reviewer to record the reason for each score.
 
-## Cost and release comparison
-
-Reconcile the OpenAI and Microsoft TTS charges by attempt against the authorized billing window. Include failed, canceled, and retried attempts, including timed-out calls when the provider billed them. Record zero only when there is evidence of zero spend. Mark estimates with dated rates and calculation, and mark incomplete reconciliation as pending. Keep provider charges and local render time in their respective USD and seconds columns.
-
-For an attempt export in the CA-504 format, use its [ledger and summary command](../wave-05-release-candidate/CA-504-BENCHMARK.md#run-the-benchmark). The summary includes provider totals and subtotals for attempts marked `failed` and attempts numbered greater than one. A failed retry appears in both subtotals and contributes once to total provider spend. If a canceled attempt is exported with its own status, report its charge with the failure breakdown and include it in all-attempt spend. A job with no playable video contributes no completion. Divide all-attempt spend by the number of completed logical submissions. With zero completions, report total spend and leave cost per video undefined.
+## Release comparison
 
 | Measure | Wave 05 comparison or decision criterion | Packaged result |
 | --- | --- | --- |
 | Citation support and cue sync | Zero unapproved citations or out-of-sync cues | Pending |
 | Lesson quality | Every reviewed lesson passes the rubric | Pending |
-| Provider spend | Compare observed all-attempt spend and cost per completed video with the approved USD cap and planned volume | Pending |
-| Failed and retried attempts | Report their counts and spend, with any overlap identified | Pending |
+| Failed and retried attempts | Report their counts and categories | Pending |
 | Local rendering | Report separately. Wave 05 provisional p95 is 32 s for its local corpus on comparable hardware. | Pending |
 
 Use the reviewed video count and attempt count in the joint readout. Include redacted evidence and synthetic reproductions for any issue that would require a corrective candidate or a narrower lesson scope.

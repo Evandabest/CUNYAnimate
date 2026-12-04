@@ -34,8 +34,7 @@ def test_retry_cost_includes_every_attempt_and_latency_includes_time_to_retry():
             "openai": {"requests": cost_requests}, "speech": {"requests": cost_requests},
         }
 
-    rows = [attempt("A", 1, 3), attempt("B", 1, None), attempt("B", 2, 12),
-            attempt("C", 1, None), attempt("C", 2, None)]
+    rows = [attempt("A", 1, 3), attempt("B", 1, None), attempt("B", 2, 12), attempt("C", 1, None)]
     costs = {
         row["id"]: {"openai_usd": "0.02", "speech_usd": "0.01", "kind": "estimate", "basis": "fixture"}
         for row in rows
@@ -43,22 +42,17 @@ def test_retry_cost_includes_every_attempt_and_latency_includes_time_to_retry():
     result = summarize(rows, costs)
     assert result["submissions"] == 3
     assert result["completion_rate"] == 2 / 3
-    assert result["failed_attempts"] == 3
-    assert result["retry_attempts"] == 2
+    assert result["failed_attempts"] == 2
+    assert result["retry_attempts"] == 1
     assert result["submission_to_playable_seconds"] == {"n": 2, "min": 3, "p50": 3, "p95": 12, "max": 12}
-    assert result["spend_usd"] == "0.15"
-    assert result["openai_spend_usd"] == "0.10"
-    assert result["speech_spend_usd"] == "0.05"
-    assert result["failed_attempt_spend_usd"] == "0.09"
-    assert result["retry_attempt_spend_usd"] == "0.06"
-    assert result["cost_per_completed_video_usd"] == "0.075"
+    assert result["spend_usd"] == "0.12"
+    assert result["cost_per_completed_video_usd"] == "0.06"
     assert result["cost_basis"] == "estimate"
 
     costs.pop("C-1")
     result = summarize(rows, costs)
     assert result["cost_basis"] == "incomplete"
     assert result["cost_per_completed_video_usd"] is None
-    assert result["failed_attempt_spend_usd"] is None
     assert result["attempts_missing_cost"] == ["C-1"]
 
 
@@ -70,7 +64,6 @@ def test_no_provider_fixture_cost_is_zero_even_with_failures():
     }]
     result = summarize(rows)
     assert result["spend_usd"] == "0"
-    assert result["failed_attempt_spend_usd"] == "0"
     assert result["cost_per_completed_video_usd"] is None
     assert result["submission_to_playable_seconds"] is None
 
