@@ -13,6 +13,13 @@ Start from the verified integration commit for [Wave 3](../wave-03-grounding-and
 | [CA-403 — Orchestrate durable generation and library operations](CA-403.md) | C · Local service | [CA-303](../wave-03-grounding-and-rendering/CA-303.md), [CA-304](../wave-03-grounding-and-rendering/CA-304.md) |
 | [CA-404 — Enforce media validation and worker limits](CA-404.md) | D · Generation | [CA-204](../wave-02-core-components/CA-204.md), [CA-304](../wave-03-grounding-and-rendering/CA-304.md) |
 
+## Execution sequence
+
+1. Pin the Wave 03 preview and worker interfaces for this wave. Use service and worker fixtures for any method being implemented by another ticket in parallel.
+2. Build the desktop source approval and library UI, session invalidation, durable job service, and worker validation in their owned paths.
+3. After merging, run the real journey from lecture sync through approval, render, publication, replay after restart, and deletion. Verify the library references and the filesystem agree.
+4. Repeat with cancel during rendering, recover after interruption, and switch accounts during in-flight work. Run the migration check with the previous wave’s synthetic database before handing off to packaging.
+
 ## Milestone exit check
 
 On the integrated build, a student can select a lecture, approve sources, start a job, and replay or delete a validated video. Repeat with an expired session, a canceled job, and an interrupted render. Confirm that retries, restarts, and logout preserve account boundaries and library consistency.

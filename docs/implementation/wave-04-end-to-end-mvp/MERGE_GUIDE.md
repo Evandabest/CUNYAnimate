@@ -16,6 +16,7 @@ Start from the verified Wave 03 SHA. This is the first wave where the full stude
 ## Watch for
 
 - **The UI and API interpret job state differently.** A, C, and D should compare status enums, progress fields, and failure codes. A worker returning files is an intermediate state. The job becomes completed after validation and publication succeed. Retry and regeneration should use the behavior agreed in the API contract.
+- **Provider failure reaches a later stage.** C and D should fail the OpenAI script call and Microsoft TTS separately. Invalid script output should stop before synthesis, and synthesis failure should stop before any toolkit render starts.
 - **Revocation races.** B and C should run account-switch and logout tests with work actively in flight. Check both sync and generation callbacks. Completed results should remain scoped to the originating account, and invalidated operations should never publish after the session changes.
 - **Database and media disagree after interruption.** C and D should stop the app between media creation and database publication and restart it. Verify recovery removes partial outputs or reconciles them with the recorded job, according to the contract. Repeat while cancellation races with completion.
 - **Deletion and migrations regress an existing profile.** C should test the previous wave’s synthetic database before declaring migrations ready. Check that deleting a video updates both the library and private media storage, and that clearing cached course material follows the documented behavior for saved videos.

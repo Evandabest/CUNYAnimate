@@ -11,7 +11,7 @@ The first merge establishes the workspace, development commands, app-data layout
 | [CA-101 Electron scaffold](CA-101.md) | Start the shell with the documented commands and open the fixture-backed screen. Record the pilot OS and runtime versions selected for development. |
 | [CA-102 Brightspace code inventory](CA-102.md) | Check that the reuse notes name the upstream revision and the TypeScript authentication, session, and Valence client modules. Confirm the synthetic fixtures cover unavailable files and expired sessions. |
 | [CA-103 Flask scaffold and contracts](CA-103.md) | Initialize SQLite in a fresh app-data directory, restart the service, and run the contract fixtures. An unauthenticated call to a protected route should be rejected. |
-| [CA-104 Render and voice spike](CA-104.md) | Reproduce the synthetic render where supported. Review the adapter recommendation, any external calls and dependencies, and any issue that needs a follow-up before renderer selection. |
+| [CA-104 Toolkit render and Microsoft TTS](CA-104.md) | Reproduce the synthetic Agent Video Toolkit render with timed audio, record its pinned revision and dependencies, and review the Microsoft TTS smoke result separately from the local fixture. |
 
 ## Watch for
 

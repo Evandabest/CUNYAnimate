@@ -2,7 +2,7 @@
 
 [Wave 03 milestone](README.md) · [Shared merge procedure](../../../MERGE_GUIDE.md#merge-a-wave)
 
-Start from the verified Wave 02 SHA. Verify two paths on the merged branch. The source path goes from desktop sign-in and sync to a course-scoped evidence preview and storyboard validation. The media path renders a fixed storyboard into an MP4 with captions and source metadata.
+Start from the verified Wave 02 SHA. Verify two paths on the merged branch. The source path goes from desktop sign-in and sync to a course-scoped evidence preview and OpenAI script validation. The media path takes a fixed script through Microsoft TTS or fixture audio, uses measured audio to build a timeline, and renders the MP4 with Agent Video Toolkit.
 
 ## Merge order and checks
 
@@ -18,7 +18,7 @@ Start from the verified Wave 02 SHA. Verify two paths on the merged branch. The 
 - **Desktop and sync wiring collisions.** A owns preload and the UI. B owns direct client calls and the sync adapter. If both branches touch the same entry point, keep one connection lifecycle and verify reconnect and sync together after resolving the conflict.
 - **Source identity lost in transit.** B and C should follow account, course, document, revision, and origin link through sync and retrieval. Query two courses with the same search terms and try to resolve the first preview from the second account. Check for a scoped result or a rejection as appropriate.
 - **Preview and storyboard disagreement.** C and D should verify that each storyboard reference maps to the exact revision and page shown in the preview. Use the fixture interface for this check even if live Brightspace access is pending.
-- **Caption timing based on the script.** D should check timing against actual synthesized audio. Ensure the manifest and media files agree on which captions belong to the rendered MP4.
+- **Timing based on a script estimate.** D should change the length of one audio fixture and verify that later scenes, visual cues, and captions shift accordingly. Confirm the toolkit waits for the recorded speech and the manifest ties the caption and audio assets to the same script revision.
 
 ## Combined check and handoff
 

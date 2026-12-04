@@ -11,7 +11,14 @@ Start from the integration branch created from the agreed commit on `main`. The 
 | [CA-101 — Scaffold the Electron app](CA-101.md) | A · Desktop | None |
 | [CA-102 — Inventory the Brightspace code to reuse](CA-102.md) | B · Brightspace | None |
 | [CA-103 — Define shared contracts and scaffold Flask](CA-103.md) | C · Local service | None |
-| [CA-104 — Evaluate render and voice options](CA-104.md) | D · Generation | None |
+| [CA-104 — Prove the toolkit render and Microsoft TTS path](CA-104.md) | D · Generation | None |
+
+## Execution sequence
+
+1. Agree on proposed workspace paths and pick a pilot OS for the first development checks. Each contributor starts from the same initial integration commit.
+2. Build the Electron shell and Flask scaffold independently. In parallel, trace the upstream Brightspace modules and render a handwritten storyboard in Agent Video Toolkit with prerecorded or Microsoft TTS audio.
+3. Review the v1 fixtures for account and source IDs, errors, job states, storyboard input, and the audio timeline. Compare them with the client inventory and toolkit render before publishing the baseline contracts.
+4. Merge the four branches using the wave guide, then run the documented app, service, and fixture commands from a fresh checkout. Record the verified SHA and toolchain choices for Wave 02.
 
 ## Milestone exit check
 

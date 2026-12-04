@@ -13,6 +13,13 @@ Start from the verified integration commit for [Wave 2](../wave-02-core-componen
 | [CA-303 — Retrieve course evidence and create a source preview](CA-303.md) | C · Local service | [CA-203](../wave-02-core-components/CA-203.md) |
 | [CA-304 — Render and caption a fixed storyboard](CA-304.md) | D · Generation | [CA-204](../wave-02-core-components/CA-204.md) |
 
+## Execution sequence
+
+1. Use the Wave 02 client contracts, synthetic PDFs, and validated storyboard fixture. Agree on which synthetic question and expected PDF page will serve as the combined smoke case.
+2. In parallel, connect the desktop browsing bridge, build the PDF sync adapter, implement the preview route, and integrate Microsoft TTS and Agent Video Toolkit using the fixed storyboard. Use stub consumers or producers at any boundary another ticket is implementing in this wave.
+3. On the merged build, use the development harness to sync the fixture or a permitted lecture, request a preview, and validate a storyboard against those passages. Force a revision change and verify the preview can no longer approve the old evidence.
+4. Start with the fixed script, finish synthesizing or loading fixture audio, then render with the measured timeline. Record the MP4, visual and caption sync checks, source manifest, and runtime baseline before handing off.
+
 ## Milestone exit check
 
 Sign in and index a permitted lecture through the desktop connector when authorized access is available. Exercise the sync adapter and source-preview API through the development harness. Retrieve relevant pages for representative questions and run approved evidence through storyboard validation. Render a playable MP4 with captions from a fixed storyboard fixture. Verify course isolation using fixtures that share terminology across courses.

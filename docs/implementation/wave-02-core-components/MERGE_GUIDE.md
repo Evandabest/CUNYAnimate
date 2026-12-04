@@ -11,7 +11,7 @@ Start from the verified Wave 01 SHA. This wave brings together four independentl
 | [CA-201 Course workspace](CA-201.md) | Submit a valid fixture course and question. Repeat with an empty course, unavailable material, and an expired session. Check keyboard access to course and lecture selection. |
 | [CA-202 Direct Brightspace client](CA-202.md) | Run the pagination, expired-session, and denied-download fixtures. For an authorized live smoke test, use institution-hosted sign-in and retrieve one permitted PDF. |
 | [CA-203 PDF ingestion](CA-203.md) | Ingest a synthetic PDF, sync identical bytes again, and then sync a changed revision. Confirm searchable text and page references follow the new revision. Introduce a failed update and confirm the previous usable index survives. |
-| [CA-204 Storyboard planner](CA-204.md) | Check the valid fixture output, rejection of unknown citations and unsupported scene types, and the structured result for insufficient or conflicting evidence. |
+| [CA-204 OpenAI script and storyboard](CA-204.md) | Check the valid fixture output, rejection of unknown citations and cues, and the structured result for insufficient or conflicting evidence. Verify a valid result produces a frozen script suitable for Microsoft TTS. |
 
 ## Watch for
 

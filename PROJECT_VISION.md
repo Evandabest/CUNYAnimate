@@ -32,7 +32,7 @@ The first release focuses on personal concept review. Mobile apps, other institu
 | Electron desktop app with React and TypeScript | Launch browser sign-in, manage local processes, show courses and sources, track jobs, and play saved videos. |
 | Brightspace API integration | Reuse the existing TypeScript authentication, session, and API client code as an internal part of CUNYAnimate. Call Brightspace’s Valence REST APIs directly for enrolled courses and authorized document retrieval. [Upstream TypeScript source](https://github.com/Evandabest/brightspace-mcp/tree/main/src) |
 | Flask service | Serve an authenticated loopback API, index course material, retrieve evidence, validate storyboards, and manage job state. Return a job ID immediately so the app can report progress. |
-| Background generation worker | Run planning, voice synthesis, animation, and composition under Flask’s control in an isolated workspace. Evaluate Agent Video Toolkit’s experimental job interface and a subprocess adapter before choosing the integration. [Agent Video Toolkit](https://github.com/digitalsamba/agent-video-toolkit) |
+| Background generation worker | Use the OpenAI API to write the lesson script and storyboard, Microsoft Azure Speech TTS to synthesize narration, and Agent Video Toolkit to render visuals against the recorded speech. Flask orchestrates the stages in an isolated workspace. [Agent Video Toolkit](https://github.com/digitalsamba/agent-video-toolkit) |
 | SQLite and local media storage | Store course and document metadata, indexed passages, job status, source references, and media paths in SQLite. Keep generated MP4s and caption files in a private media directory. |
 
 Start with local application services, indexing, and storage. Test rendering on the first supported desktop platform before selecting a deployment model. If generation uses a cloud provider, disclose which data will leave the device and obtain consent before sending it.
@@ -40,9 +40,9 @@ Start with local application services, indexing, and storage. Test rendering on 
 ### From course material to video
 
 1. Extract text and stable page or slide identifiers from supported files. Use file hashes to avoid reprocessing unchanged material. Index passages with SQLite FTS5 and restrict each search to the selected course and, when supplied, the selected material.
-2. Build a structured storyboard from the retrieved passages. Each scene specifies a teaching step, a visual, narration, and source references. Check that references resolve to the selected course material before rendering. Surface gaps or conflicts when the available sources cannot support a reliable explanation.
-3. Generate visuals from the validated scene specifications and synthesize narration. Use the actual audio duration to time each animation and caption. Compose an MP4 with the selected renderer.
-4. Check that the MP4 plays and that captions, timing, and source references are present. Save the completed video only after validation. Preserve job status across restarts and support cancellation and retry without leaving incomplete videos in the library.
+2. Ask OpenAI for a structured script and storyboard based on the approved passages. Each scene specifies a teaching step, a visual, narration, and source references. Validate that the references resolve before synthesizing narration. Surface gaps or conflicts when the available sources cannot support a reliable explanation. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+3. Send the validated narration text to Microsoft TTS. Use the generated audio durations and speech offsets to build the scene timeline and caption cues. [Microsoft speech synthesis](https://learn.microsoft.com/azure/ai-services/speech-service/how-to-speech-synthesis?pivots=programming-language-python)
+4. Render an MP4 with Agent Video Toolkit using the finished audio and its timeline. Check playback, synchronization, captions, and source references before publishing. Preserve job status across restarts and support cancellation and retry without leaving incomplete videos in the library. [Agent Video Toolkit workflow](https://github.com/digitalsamba/agent-video-toolkit#video-workflow)
 
 ## Delivery milestones
 
@@ -50,7 +50,7 @@ Start with local application services, indexing, and storage. Test rendering on 
 | --- | --- |
 | 1. Prove Brightspace access | Integrate the reused TypeScript code and verify that the app can finish browser sign-in, list courses through the Brightspace API, and fetch and parse a permitted PDF. Confirm that an expired session can be reconnected and a document can be traced back to its lecture. |
 | 2. Prove course grounding | A representative set of student questions returns relevant passages with exact page or slide references. A human reviewer can verify the storyboard against those sources. Include cases with insufficient material and overlapping topics across courses. |
-| 3. Render a complete lesson | Generate one captioned, narrated video from a validated storyboard. Verify the worked example, playback, timing, source links, render time, and cost. Use the results to choose the rendering adapter and voice setup. |
+| 3. Render a complete lesson | Synthesize narration from a validated script, then use the recorded speech to render one captioned Agent Video Toolkit lesson. Verify the worked example, playback, timing, source links, render time, and cost. |
 | 4. Package the desktop MVP | A student can complete the full flow on a clean install, then replay and delete the video. Verify recovery from an expired session, an unsupported file, and an interrupted render. |
 | 5. Run a CUNY pilot | Invite consenting students once distribution and material-use permissions are confirmed. Review the quality of lessons and the reliability of generation before expanding the pilot. |
 
@@ -78,6 +78,6 @@ Set release thresholds after gathering a baseline from the first end-to-end rend
 
 - Which operating system should ship first, and what hardware should the installer support?
 - Can local rendering meet the pilot’s performance targets, or does hosted rendering justify the additional cost and data handling?
-- Which model and voice providers meet quality, retention, and cost requirements? Who funds generation, and what is the per-video budget?
+- Which OpenAI model and Microsoft voice fit the pilot’s quality, retention, and cost requirements? Who funds generation, and what is the per-video budget?
 - Does keyword retrieval cover the pilot questions well enough, or would embeddings improve source coverage enough to justify the added complexity?
 - How will CUNY eligibility be verified, and what naming or branding terms apply before public distribution?

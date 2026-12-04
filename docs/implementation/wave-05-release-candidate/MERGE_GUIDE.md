@@ -16,7 +16,7 @@ Start from the verified Wave 04 SHA. Run ticket checks on interim builds, then p
 ## Watch for
 
 - **Developer tools hiding missing bundled files.** A and D should launch from the installed app outside the repository on a machine without the development environment. Check service startup, binary discovery, app-data paths, and media playback under the installed app’s permissions.
-- **Consent and active configuration diverge.** B and D should compare the provider, its role, and the actual inputs that leave the device with the approved disclosure. Keep credentials external to the installer and repository. Record any unresolved provider or content permission as a live-pilot blocker.
+- **Consent and active configuration diverge.** B and D should compare the approved disclosure against what OpenAI receives for scripting and what Microsoft TTS receives for narration. Check that the toolkit renders locally and keep both credentials external to the installer and repository. Record unresolved access or content permission as a live-pilot blocker.
 - **Candidate provenance becomes ambiguous.** Keep the commit SHA, installer checksum, pilot OS, build command, test results, and non-secret provider configuration together. If a runtime fix changes the installer, rebuild from the new SHA and rerun affected checks. Keep failed-attempt and retry costs in the benchmark.
 - **A smoke pass gets mistaken for live access.** An installed build that passes on synthetic data is evidence of package readiness. Record separately whether authorized live sign-in and a permitted Brightspace-to-video flow succeeded on that same candidate.
 
