@@ -67,6 +67,42 @@ def read_output(manifest):
     )
 
 
+def test_azure_permission_and_narration_payload(storyboard, tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setenv("AZURE_SPEECH_KEY", "synthetic-key")
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "syntheticregion")
+    monkeypatch.setenv("AZURE_SPEECH_VOICE", "synthetic-prebuilt-voice")
+
+    def synthesize(request, args, timeout, checkpoint):
+        checkpoint()
+        key, region, voice, text, destination = args
+        assert (key, region, voice) == ("synthetic-key", "syntheticregion", "synthetic-prebuilt-voice")
+        calls.append(text)
+        write_pcm(destination, b"\x01\x00" * SAMPLE_RATE)
+        return []
+
+    monkeypatch.setattr("services.generation.ca304.audio.run_provider", synthesize)
+    with pytest.raises(ValueError, match="requires permission"):
+        AzureVoice()
+    with pytest.raises(ValueError, match="requires permission"):
+        AzureVoice(processing_permitted=False)
+    assert calls == []
+
+    class LocalRenderer:
+        def render(self, workspace, checkpoint):
+            checkpoint()
+            lecture = json.loads((workspace / "lecture.json").read_text())
+            for segment in lecture["segments"]:
+                audio = workspace / segment["audio"]
+                assert audio.is_file() and audio.read_bytes().startswith(b"RIFF")
+            assert (workspace / "narration.wav").is_file()
+
+    # This boundary rehearsal observes the inputs passed to the local renderer.
+    monkeypatch.setattr("services.generation.ca304.worker.validate_staged", lambda *args: None)
+    render_storyboard(storyboard, tmp_path, AzureVoice(processing_permitted=True), LocalRenderer())
+    assert calls == ["\n".join(cue["text"] for cue in scene["narration"]) for scene in storyboard["scenes"]]
+
+
 @pytest.mark.parametrize(("first_count", "second_frame", "total_frames", "second_time"), [
     (48_000, 60, 165, "00:00:02.000"),
     (54_000, 68, 173, "00:00:02.250"),
@@ -350,7 +386,7 @@ def test_azure_failure_cleans_workspace_and_skips_render(storyboard, tmp_path, m
     monkeypatch.setattr("services.generation.ca304.audio.run_provider", fail)
     renderer = InspectRenderer()
     with pytest.raises(RuntimeError, match=message) as failure:
-        render_storyboard(storyboard, tmp_path, AzureVoice(), renderer)
+        render_storyboard(storyboard, tmp_path, AzureVoice(processing_permitted=True), renderer)
     assert "private" not in str(failure.value)
     assert renderer.calls == 0
     assert list(tmp_path.iterdir()) == []

@@ -35,6 +35,7 @@ pages = [["intro", "originalphrase"], ["intro", "replacementphrase"], [""]]
 print(json.dumps([b64encode(make_pdf(page)).decode() for page in pages]))
 `)).map(encoded => Buffer.from(encoded, 'base64'));
   let current = initial;
+  let saved = null;
   const enrollment = fixture.scenarios.find(item => item.name === 'two-page-courses').exchanges[0].response.body;
   const source = fixture.scenarios.find(item => item.name === 'course-with-pdf');
   const [toc, file] = source.exchanges;
@@ -56,7 +57,11 @@ print(json.dumps([b64encode(make_pdf(page)).decode() for page in pages]))
         };
       },
     },
-    store: { async load() { return null; }, async save() {}, async clear() {} },
+    store: {
+      async load() { return saved; },
+      async save(snapshot) { saved = snapshot; },
+      async clear() { saved = null; },
+    },
   });
   const profile = await mkdtemp(join(tmpdir(), 'cunyanimate-sync-'));
   const token = randomUUID();
@@ -161,10 +166,19 @@ print(json.dumps({key: hits[0][key] for key in ("document_id", "source_revision"
     console.log(`rejected ${courseId}/${documentId} (${rejected.code})`);
     console.log(`Search verified ${hit.document_id} revision ${hit.source_revision} page ${hit.page}.`);
 
+    await sources.clearCache();
+    await assert.rejects(sources.runScoped((account, signal) =>
+      localApi.preview(account, courseId, documentId, 'replacementphrase', signal)), { code: 'insufficient_evidence' });
+    console.log('Clearing the source cache removed indexed evidence.');
+    const { value: logoutScope } = await sources.runScoped(async account => account.scopeToken);
+    assert.notEqual(logoutScope, activeScope);
+    assert.equal(saved, true);
     await sources.retire('sign_out');
+    await brightspace.disconnect();
+    assert.equal(saved, null);
     const stale = await fetch(`http://127.0.0.1:${port}/v1/previews`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': activeScope, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': logoutScope, 'Content-Type': 'application/json' },
       body: JSON.stringify({ contract_version: '1.0.0', course_id: courseId, question: 'replacementphrase' }),
     });
     assert.equal(stale.status, 403);
