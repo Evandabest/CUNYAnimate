@@ -40,5 +40,6 @@ export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, isA
   handle(workspaceChannels.disconnect, noArgs, workspace.disconnect, invalidConnection);
   handle(workspaceChannels.listCourses, noArgs, workspace.listCourses);
   handle(workspaceChannels.listDocuments, courseArgs, workspace.listDocuments);
+  handle(workspaceChannels.clearCachedMaterials, noArgs, workspace.clearCachedMaterials);
   handle(workspaceChannels.submitQuestion, questionArgs, workspace.submitQuestion);
 }

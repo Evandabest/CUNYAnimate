@@ -131,6 +131,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   assert.equal(metadata[2].value[0].sourceUrl, `${origin}/lecture.pdf`);
   assert.equal(metadata[2].value[0].documentId, '920001');
   assert.equal(metadata[3].error.code, 'preview_unavailable');
+  assert.equal(await run("window.desktop.clearCachedMaterials('unexpected').then(result => result.error.code)"), 'invalid_request');
 
   if (!restore) {
     fixture.nextDocuments = 'expired';

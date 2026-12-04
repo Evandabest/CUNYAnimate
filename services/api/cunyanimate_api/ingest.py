@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -114,7 +115,7 @@ def _result(meta, outcome, revision, content_hash, pages, chunks) -> dict:
     }
 
 
-def ingest_pdf(config: AppConfig, meta: dict, upload_stream) -> dict:
+def ingest_pdf(config: AppConfig, meta: dict, upload_stream, publish=nullcontext) -> dict:
     """Ingest one PDF. Outcome is 'indexed', 'updated' or 'unchanged'."""
     fd, name = tempfile.mkstemp(prefix="ingest-", suffix=".pdf", dir=tmp_dir(config))
     os.close(fd)
@@ -123,27 +124,29 @@ def ingest_pdf(config: AppConfig, meta: dict, upload_stream) -> dict:
         content_hash, size = spool_bounded(upload_stream, config, temp)
         acct, course, doc = meta["account_id"], meta["course_id"], meta["document_id"]
 
-        conn = _open(config.db_path)
-        try:
-            row = _active(conn, acct, course, doc)
-        finally:
-            conn.close()
-        if row and row[1] is not None and row[3] == content_hash:
-            return _result(meta, "unchanged", row[2], row[3], row[4], row[5])
+        with publish():
+            conn = _open(config.db_path)
+            try:
+                row = _active(conn, acct, course, doc)
+            finally:
+                conn.close()
+            if row and row[1] is not None and row[3] == content_hash:
+                return _result(meta, "unchanged", row[2], row[3], row[4], row[5])
 
         page_count, chunks = extract_pages(temp, config.max_pdf_pages, config.chunk_chars)
 
-        conn = _open(config.db_path)
-        try:
-            conn.execute("BEGIN IMMEDIATE")
+        with publish():
+            conn = _open(config.db_path)
             try:
-                outcome = _replace(conn, meta, content_hash, size, page_count, chunks)
-                conn.execute("COMMIT")
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
-        finally:
-            conn.close()
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    outcome = _replace(conn, meta, content_hash, size, page_count, chunks)
+                    conn.execute("COMMIT")
+                except BaseException:
+                    conn.execute("ROLLBACK")
+                    raise
+            finally:
+                conn.close()
         if outcome == "unchanged":  # lost a race with an identical ingest
             return _result(meta, "unchanged", meta["source_revision"], content_hash, page_count, len(chunks))
         return _result(meta, outcome, meta["source_revision"], content_hash, page_count, len(chunks))

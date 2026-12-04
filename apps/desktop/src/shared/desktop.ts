@@ -49,6 +49,7 @@ export interface CourseWorkspaceAdapter {
   disconnect(): Promise<ConnectionState>;
   listCourses(): Promise<WorkspaceResult<Course[]>>;
   listDocuments(courseId: string): Promise<WorkspaceResult<CourseDocument[]>>;
+  clearCachedMaterials(): Promise<WorkspaceResult<null>>;
   submitQuestion(question: CourseQuestion): Promise<WorkspaceResult<CourseQuestion>>;
 }
 
@@ -62,5 +63,6 @@ export const workspaceChannels = {
   disconnect: 'workspace:disconnect',
   listCourses: 'workspace:list-courses',
   listDocuments: 'workspace:list-documents',
+  clearCachedMaterials: 'workspace:clear-cached-materials',
   submitQuestion: 'workspace:submit-question',
 } satisfies Record<keyof CourseWorkspaceAdapter, string>;

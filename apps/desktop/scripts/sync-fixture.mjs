@@ -122,6 +122,16 @@ print(json.dumps({key: hits[0][key] for key in ("document_id", "source_revision"
     }
     console.log(`rejected ${courseId}/${documentId} (${rejected.code})`);
     console.log(`Search verified ${hit.document_id} revision ${hit.source_revision} page ${hit.page}.`);
+
+    await localApi.invalidateScope(accountId, 'sign_out');
+    const stale = await fetch(`http://127.0.0.1:${port}/v1/previews`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contract_version: '1.0.0', course_id: courseId, question: 'replacementphrase' }),
+    });
+    assert.equal(stale.status, 403);
+    assert.equal((await stale.json()).error.code, 'account_scope_inactive');
+    console.log('Revoked local scope rejected.');
   } finally {
     if (server && server.exitCode === null && server.signalCode === null) {
       const exit = once(server, 'exit');
