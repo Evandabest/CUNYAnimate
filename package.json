@@ -1,0 +1,17 @@
+{
+  "name": "cunyanimate",
+  "private": true,
+  "packageManager": "npm@11.11.1",
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x"
+  },
+  "workspaces": ["apps/desktop"],
+  "scripts": {
+    "dev": "npm run dev --workspace @cunyanimate/desktop",
+    "build": "npm run build --workspace @cunyanimate/desktop",
+    "start": "npm run start --workspace @cunyanimate/desktop",
+    "typecheck": "npm run typecheck --workspace @cunyanimate/desktop",
+    "smoke": "npm run smoke --workspace @cunyanimate/desktop"
+  }
+}
