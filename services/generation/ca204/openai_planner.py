@@ -5,6 +5,7 @@ from http.client import HTTPException, HTTPSConnection
 import json
 from typing import Callable
 
+from ..runtime import ProviderFailure, run_provider
 from .planner import prepare_evidence
 from .storyboard import (
     MAX_CITATIONS_PER_SCENE, MAX_CUES_PER_SCENE, MAX_NARRATION_CUE_CHARS, MAX_SCENES,
@@ -15,16 +16,15 @@ from .storyboard import (
 MAX_RESPONSE_BYTES = 1024 * 1024
 
 
-class ProviderError(Exception):
-    """A failed transport or HTTP request."""
-
-
 @dataclass(frozen=True)
 class OpenAIResponsesClient:
     api_key: str = field(repr=False)
     timeout_seconds: float = 45.0
 
-    def __call__(self, payload: dict) -> object:
+    def __call__(self, payload: dict, *, checkpoint=lambda: None) -> object:
+        return run_provider(self._request, (payload,), self.timeout_seconds, checkpoint)
+
+    def _request(self, payload: dict) -> object:
         connection = HTTPSConnection("api.openai.com", timeout=self.timeout_seconds)
         try:
             connection.request(
@@ -32,13 +32,19 @@ class OpenAIResponsesClient:
                 headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
             )
             response = connection.getresponse()
+            if response.status in (401, 403):
+                raise ProviderFailure("credentials")
+            if response.status == 429:
+                raise ProviderFailure("throttled")
+            if response.status in (408, 504):
+                raise ProviderFailure("timeout")
             if response.status != 200:
-                raise ProviderError()
+                raise ProviderFailure("failed")
             body = response.read(MAX_RESPONSE_BYTES + 1)
         except TimeoutError:
             raise
         except (OSError, HTTPException, ValueError):
-            raise ProviderError() from None
+            raise ProviderFailure("failed") from None
         finally:
             connection.close()
         if len(body) > MAX_RESPONSE_BYTES:
@@ -117,7 +123,7 @@ class OpenAIStoryboardPlanner:
 
     def plan(
         self, approved_evidence: dict, question: str, budget: OutputBudget,
-        *, processing_permitted: bool = False,
+        *, processing_permitted: bool = False, checkpoint=lambda: None,
     ) -> PlanningResult:
         prepared = prepare_evidence(approved_evidence, question)
         if isinstance(prepared, PlanningError):
@@ -136,10 +142,19 @@ class OpenAIStoryboardPlanner:
                 "schema": structured_output_schema(),
             }},
         }
+        checkpoint()
         try:
-            response = self.responses(payload)
+            if isinstance(self.responses, OpenAIResponsesClient):
+                response = self.responses(payload, checkpoint=checkpoint)
+            else:
+                response = self.responses(payload)
         except TimeoutError:
             return PlanningError("generation_timeout")
-        except ProviderError:
-            return PlanningError("generation_failed")
+        except ProviderFailure as error:
+            return PlanningError({
+                "timeout": "generation_timeout",
+                "credentials": "generation_credentials",
+                "throttled": "generation_throttled",
+            }.get(str(error), "generation_failed"))
+        checkpoint()
         return _response_result(response, sources, budget)

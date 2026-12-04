@@ -38,6 +38,7 @@ class OutputBudget:
 ErrorCode = Literal[
     "insufficient_evidence", "conflicting_evidence", "invalid_evidence",
     "processing_not_permitted", "generation_failed", "generation_timeout",
+    "generation_credentials", "generation_throttled",
     "generation_refused", "generation_incomplete", "invalid_storyboard",
 ]
 
@@ -48,6 +49,8 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "processing_not_permitted": "OpenAI processing requires permission for this evidence.",
     "generation_failed": "The storyboard provider could not complete the request.",
     "generation_timeout": "The storyboard provider timed out.",
+    "generation_credentials": "OpenAI rejected the planning credentials. Check the API key and its permissions.",
+    "generation_throttled": "OpenAI rate-limited planning. Retry later.",
     "generation_refused": "The storyboard provider declined to generate this lesson.",
     "generation_incomplete": "The storyboard provider returned an incomplete response.",
     "invalid_storyboard": "The generated storyboard failed validation.",
