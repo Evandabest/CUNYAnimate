@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs",
     "smoke:brightspace": "node scripts/smoke.mjs --brightspace",
-    "test:sync": "node --test test/document-sync.test.mjs",
+    "test:sync": "node --test test/*.test.mjs",
     "sync:fixture": "node scripts/sync-fixture.mjs"
   },
   "dependencies": {

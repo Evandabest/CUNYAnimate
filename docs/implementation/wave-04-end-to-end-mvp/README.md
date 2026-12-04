@@ -2,7 +2,7 @@
 
 [Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
 
-Start from the verified integration commit for [Wave 3](../wave-03-grounding-and-rendering/README.md). The four tickets below can run in parallel.
+Start from the verified Wave 03 integration commit, `859d13db15bc100fac66b824ff009025d31d5b2e`. The four tickets below can run in parallel. [Wave 03 verification](../wave-03-grounding-and-rendering/SMOKE_TEST.md)
 
 ## Tickets
 

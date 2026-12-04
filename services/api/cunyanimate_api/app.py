@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import uuid
+from contextlib import contextmanager
 from functools import wraps
 
 from flask import Flask, Response, g, jsonify, request, send_file
@@ -17,6 +18,7 @@ from . import jobs as jobs_mod
 from . import previews
 from .ingest import ingest_pdf, tmp_dir, validate_metadata
 from .scope import ScopeStore
+from .source_cache import remove_sources
 
 CONTRACT_VERSION = "1.0.0"
 
@@ -54,6 +56,13 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
     app.config["MAX_CONTENT_LENGTH"] = config.max_pdf_bytes + 256 * 1024
     app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024
     scopes = ScopeStore()
+
+    def scoped_account() -> str:
+        account = scopes.account_for(request.headers.get("X-Account-Scope", ""))
+        if account is None:
+            raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
+        return account
+
     tmp_dir(config)
     manager = jobs_mod.JobManager(config, scopes, worker)
     # Startup reconciliation runs before any worker can claim work.
@@ -62,12 +71,6 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
     app.extensions["scopes"] = scopes
     if start_workers:
         manager.start()
-
-    def active_account() -> str:
-        account = scopes.account_for(request.headers.get("X-Account-Scope", ""))
-        if account is None:
-            raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
-        return account
 
     @app.before_request
     def _assign_request_id() -> None:
@@ -142,15 +145,24 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
                 isinstance(token, str) and token
             ):
                 raise ServiceError(400, "invalid_request", "Invalid account scope request.")
-            scopes.activate(account_id, token)
+            with scopes.lock:
+                owner = scopes.account_for(token)
+                if owner is not None and owner != account_id:
+                    raise ServiceError(403, "account_scope_mismatch", "The scope already belongs to another account.")
+                if owner is None:
+                    if scopes.is_active(account_id):
+                        manager.invalidate_account(account_id, "account_switch")
+                    previews.invalidate_account(config, account_id)
+                    scopes.activate(account_id, token)
         elif action == "invalidate":
             if set(body) != {"contract_version", "action", "account_id", "reason"} or body.get("reason") not in (
                 "sign_out", "session_expired", "account_switch", "shutdown",
             ):
                 raise ServiceError(400, "invalid_request", "Invalid account scope request.")
-            scopes.invalidate(account_id)
-            previews.invalidate_account(config, account_id)
-            manager.invalidate_account(account_id, body["reason"])
+            with scopes.lock:
+                scopes.invalidate(account_id)
+                previews.invalidate_account(config, account_id)
+                manager.invalidate_account(account_id, body["reason"])
         else:
             raise ServiceError(400, "invalid_request", "Invalid account scope request.")
         return jsonify({"contract_version": CONTRACT_VERSION, "action": action, "account_id": account_id})
@@ -158,9 +170,9 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
     @app.post("/v1/documents")
     @require_token
     def documents():
-        scope_account = scopes.account_for(request.headers.get("X-Account-Scope", ""))
-        if scope_account is None:
-            raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
+        with scopes.lock:
+            scope_account = scoped_account()
+            generation = scopes.source_generation(scope_account)
         try:
             meta = validate_metadata(json.loads(request.form.get("metadata", "")))
         except ValueError:
@@ -170,21 +182,53 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
         upload = request.files.get("file")
         if upload is None:
             raise ServiceError(400, "invalid_request", "A PDF file part named 'file' is required.")
-        return jsonify(ingest_pdf(config, meta, upload.stream))
+        @contextmanager
+        def publish():
+            with scopes.lock:
+                if scoped_account() != scope_account:
+                    raise ServiceError(403, "account_scope_mismatch", "Document account does not match the active scope.")
+                if scopes.source_generation(scope_account) is not generation:
+                    raise ServiceError(409, "source_cache_changed", "Source access changed. Refresh materials and sync again.")
+                yield
+
+        return jsonify(ingest_pdf(config, meta, upload.stream, publish))
 
     @app.post("/v1/previews")
     @require_token
     def create_preview():
-        scope_account = scopes.account_for(request.headers.get("X-Account-Scope", ""))
-        if scope_account is None:
-            raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
-        req = previews.validate_request(request.get_json(silent=True))
-        return jsonify(previews.create_preview(config, scope_account, req))
+        with scopes.lock:
+            scope_account = scoped_account()
+            req = previews.validate_request(request.get_json(silent=True))
+            return jsonify(previews.create_preview(config, scope_account, req))
+
+    @app.post("/v1/source-cache")
+    @require_token
+    def source_cache():
+        with scopes.lock:
+            account = scoped_account()
+            body = request.get_json(silent=True)
+            if not isinstance(body, dict) or body.get("contract_version") != CONTRACT_VERSION:
+                raise ServiceError(400, "invalid_request", "Invalid source cache request.")
+            action = body.get("action")
+            if action == "clear" and set(body) == {"contract_version", "action"}:
+                remove_sources(config, account)
+                scopes.invalidate(account)
+                manager.invalidate_account(account, "source_cache_cleared")
+            elif action == "unavailable" and set(body) in (
+                {"contract_version", "action", "course_id"}, {"contract_version", "action", "course_id", "document_id"},
+            ):
+                ids = [body[key] for key in ("course_id", "document_id") if key in body]
+                if not all(isinstance(value, str) and value.strip() and len(value) <= previews.MAX_ID_CHARS for value in ids):
+                    raise ServiceError(400, "invalid_request", "Invalid source cache selection.")
+                remove_sources(config, account, body["course_id"], body.get("document_id"))
+                scopes.bump_sources(account)
+            else:
+                raise ServiceError(400, "invalid_request", "Invalid source cache action.")
+            return jsonify({"contract_version": CONTRACT_VERSION, "action": action})
 
     @app.post("/v1/jobs")
     @require_token
     def create_job():
-        account = active_account()
         body = request.get_json(silent=True)
         if (not isinstance(body, dict) or body.get("contract_version") != CONTRACT_VERSION
                 or not set(body) <= {"contract_version", "preview_id", "course_id"}):
@@ -194,42 +238,44 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
             raise ServiceError(400, "invalid_request", "Invalid job request.")
         if course_id is not None and not isinstance(course_id, str):
             raise ServiceError(400, "invalid_request", "Invalid job request.")
-        return jsonify(manager.create_job(account, preview_id, course_id)), 202
+        with scopes.lock:
+            return jsonify(manager.create_job(scoped_account(), preview_id, course_id)), 202
 
     @app.get("/v1/jobs/<job_id>")
     @require_token
     def get_job(job_id: str):
-        return jsonify(manager.get_status(active_account(), job_id))
+        return jsonify(manager.get_status(scoped_account(), job_id))
 
     @app.post("/v1/jobs/<job_id>/cancel")
     @require_token
     def cancel_job(job_id: str):
-        return jsonify(manager.cancel(active_account(), job_id))
+        return jsonify(manager.cancel(scoped_account(), job_id))
 
     @app.post("/v1/jobs/<job_id>/retry")
     @require_token
     def retry_job(job_id: str):
-        return jsonify(manager.retry(active_account(), job_id)), 202
+        with scopes.lock:
+            return jsonify(manager.retry(scoped_account(), job_id)), 202
 
     @app.get("/v1/videos")
     @require_token
     def list_videos():
-        return jsonify({"contract_version": CONTRACT_VERSION, "videos": manager.library.list(active_account())})
+        return jsonify({"contract_version": CONTRACT_VERSION, "videos": manager.library.list(scoped_account())})
 
     @app.get("/v1/videos/<video_id>")
     @require_token
     def get_video(video_id: str):
-        return jsonify(manager.library.get(active_account(), video_id))
+        return jsonify(manager.library.get(scoped_account(), video_id))
 
     @app.get("/v1/videos/<video_id>/media/<kind>")
     @require_token
     def video_media(video_id: str, kind: str):
-        path, mimetype = manager.library.media_file(active_account(), video_id, kind)
+        path, mimetype = manager.library.media_file(scoped_account(), video_id, kind)
         return send_file(path, mimetype=mimetype, conditional=True)
 
     @app.delete("/v1/videos/<video_id>")
     @require_token
     def delete_video(video_id: str):
-        return jsonify(manager.library.delete(active_account(), video_id))
+        return jsonify(manager.library.delete(scoped_account(), video_id))
 
     return app

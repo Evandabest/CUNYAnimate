@@ -41,7 +41,7 @@ CONTRACT_VERSION = "1.0.0"
 STAGES = ("planning", "synthesis", "timing", "rendering", "validation")
 CONTRACT_STAGE = {"timing": "synthesis"}
 TERMINAL = ("completed", "failed", "canceled")
-CANCEL_REASONS = ("user", "sign_out", "session_expired", "account_switch", "shutdown")
+CANCEL_REASONS = ("user", "sign_out", "session_expired", "account_switch", "shutdown", "source_cache_cleared")
 
 # Fixed, safe text per code. Worker-supplied text is never stored or returned.
 SAFE_ERRORS = {
@@ -482,7 +482,7 @@ class JobManager:
         conn = self._open()
         try:
             try:
-                with immediate(conn):
+                with self.scopes.lock, immediate(conn):
                     if not self.scopes.is_active(job.account_id):
                         raise _Rejected()
                     row = conn.execute(

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
-import { QUESTION_MAX_LENGTH, workspaceChannels, type CourseQuestion, type CourseWorkspaceAdapter } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, sourceReviewChannels, workspaceChannels, type CourseQuestion, type CourseWorkspaceAdapter } from '../shared/desktop';
 
 export function recordQuestionSubmissions(workspace: CourseWorkspaceAdapter) {
   const requests: CourseQuestion[] = [];
@@ -61,7 +61,7 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     }`);
   }
 
-  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), 'mode'].sort());
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), 'mode'].sort());
   assert.equal(await run('window.desktop.mode'), 'fixture');
   assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron]'),
     ['undefined', 'undefined', 'undefined', 'undefined']);
@@ -101,6 +101,13 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
       await text('.submission', 'Sample submission received');
       assert.equal(await run('document.activeElement.type'), 'submit');
       assert.deepEqual(requests, [{ courseId: '910001', question: 'How does a stack work?' }]);
+      await text('.source-preview', 'PDF page 3');
+      await tab();
+      assert.equal(await run('document.activeElement.textContent'), 'Open lecture.pdf in Brightspace');
+      await space();
+      await tab();
+      await space();
+      await text('.source-preview [role=status]', 'Sample sources approved.');
     } finally {
       contents.debugger.detach();
     }
@@ -157,6 +164,29 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
   await button('Submit question');
 
   switch (scenario) {
+    case 'preview-empty':
+      await text('.feedback', 'No matching passages were found.');
+      assert.equal(await run(`document.querySelector('.source-preview')`), null);
+      break;
+    case 'preview-stale': {
+      await text('.source-preview', 'PDF page 3');
+      const previous = await run(`window.desktop.requestPreview({courseId:'910001', documentId:'920001', question:'A newer question'}).then(result => result.value.previewId)`);
+      await button('Approve sample sources');
+      await text('.feedback', 'Review sources again before approving.');
+      assert.equal(await run(`document.querySelector('.source-preview')`), null);
+      await question('What changes when an item is pushed?');
+      await button('Submit question');
+      await text('.submission', 'What changes when an item is pushed?');
+      assert.equal(await run(`window.desktop.openPreviewSource(${literal(previous)}, '920001').then(result => result.error.code)`), 'source_link_unavailable');
+      await button('Approve sample sources');
+      await text('.feedback', 'Review sources again before approving.');
+      await button('Submit question');
+      await button('Approve sample sources');
+      await text('.source-preview [role=status]', 'Sample sources approved.');
+      await question('An edit should clear the approved passages.');
+      assert.equal(await run(`document.querySelector('.source-preview')`), null);
+      break;
+    }
     case 'expired':
       await text('#connect-heading', 'Session expired');
       await waitFor(`document.activeElement.textContent === 'Reconnect sample account'`, 'focus on reconnect');

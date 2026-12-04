@@ -24,6 +24,7 @@ Check both validators with `bash scripts/check-ca103.sh` from the repo root, or 
 | `GET /v1/health` | CA-103 (implemented) |
 | `POST /v1/documents` | CA-203 (implemented; called by CA-302) |
 | `POST /v1/previews` | CA-303 (implemented) |
+| `POST /v1/source-cache` | CA-402 (implemented) |
 | `POST /v1/jobs`, `GET /v1/jobs/{id}`, `POST /v1/jobs/{id}/cancel`, `POST /v1/jobs/{id}/retry` | CA-403 (implemented; UI in CA-401) |
 | `GET /v1/videos`, `GET/DELETE /v1/videos/{id}`, `GET /v1/videos/{id}/media/{video\|captions}` | CA-403 (implemented; UI in CA-401) |
 | `POST /v1/account-scope` (activate/invalidate) | Contract defined here (`account-scope`), minimal service handling added in CA-203, used by CA-402 and CA-302 |
@@ -54,7 +55,9 @@ CA-103 also ships `GET /v1/fixture/ping`, a protected fixture route that exists 
 
 **Page numbers.** `page` is the 1-based position of the page in the PDF (first page is 1), not the printed page label. Chunks never span pages.
 
-**Account scope endpoint.** `POST /v1/account-scope` (bearer token) takes an `account-scope` body. `activate` stores `scope_token` in memory for that account; `invalidate` drops it, after which calls carrying that token return `403 account_scope_inactive`. Scopes are not persisted, so they must be re-sent after a service restart.
+**Account scope endpoint.** `POST /v1/account-scope` (bearer token) takes an `account-scope` body. `activate` stores the scope token in memory. Replacing a scope or establishing one after restart invalidates earlier previews. Repeating activation with the same active token is idempotent. `invalidate` drops the scope and invalidates its previews. Requests with the old token return `403 account_scope_inactive`. Document ingestion checks scope and source-cache state again before publishing.
+
+**Source cache endpoint.** `POST /v1/source-cache` requires the local bearer token and `X-Account-Scope`. The account comes from the scope. Send `{contract_version, action: "clear"}` to remove that account's indexed materials and pending previews, cancel its unfinished jobs, and retire the scope. Main activates a fresh scope for later operations. Send `{contract_version, action: "unavailable", course_id, document_id?}` after Brightspace denies or removes a source. It evicts the selected source (or the course when no document ID is supplied) and invalidates previews that rely on it. A successful response is `{contract_version, action}`. An in-flight ingest whose source-cache state changed before publication returns `409 source_cache_changed`. Refresh sources before retrying. Saved videos are managed separately by the library.
 
 ## Pending review
 

@@ -594,10 +594,31 @@ def test_interruption_before_database_publication_is_reconciled(env, config, poi
     JOB_V.validate(body)
     assert body["state"] == "failed" and body["error"]["code"] == "job_interrupted"
     assert client2.get("/v1/videos", headers=hdr()).get_json()["videos"] == []
-    # The student can start over from the same approved preview.
-    retried = client2.post(f"/v1/jobs/{job_id}/retry", headers=hdr()).get_json()
+    # Restart rotates the scope and requires a fresh source approval.
+    retry = client2.post(f"/v1/jobs/{job_id}/retry", headers=hdr())
+    assert retry.status_code == 409
+    assert retry.get_json()["error"]["code"] == "preview_refresh_required"
+    replacement = new_job(client2)
     assert manager2.run_one() is True
-    assert status(client2, retried["job_id"]).get_json()["state"] == "completed"
+    assert status(client2, replacement).get_json()["state"] == "completed"
+    assert video_count(config) == 1
+
+
+def test_cache_clear_cancels_unfinished_jobs_and_keeps_published_video(env, config):
+    _, client, manager, _ = env
+    published = new_job(client)
+    assert manager.run_one()
+    queued = new_job(client)
+
+    response = client.post("/v1/source-cache", headers=hdr(),
+                           json={"contract_version": "1.0.0", "action": "clear"})
+
+    assert response.status_code == 200
+    assert status(client, queued).status_code == 403
+    activate(client)
+    assert status(client, queued).get_json()["state"] == "canceled"
+    assert status(client, published).get_json()["state"] == "completed"
+    assert manager.run_one() is False
     assert video_count(config) == 1
 
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type CourseQuestion, type DesktopApi } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type DesktopApi, type SourcePreview } from '../shared/desktop';
 
 declare global {
   interface Window {
@@ -113,6 +113,26 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   const [courses, setCourses] = useState<LoadState<Course>>({ status: 'loading' });
   const [selectedCourse, setSelectedCourse] = useState<Course>();
   const [attempt, setAttempt] = useState(0);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [cacheStatus, setCacheStatus] = useState<{ message: string; error?: true }>();
+
+  async function clearCache() {
+    setClearingCache(true);
+    setCacheStatus(undefined);
+    try {
+      const result = await desktop.clearCachedMaterials();
+      if (result.ok) {
+        setSelectedCourse(undefined);
+        setAttempt(value => value + 1);
+        setCacheStatus({ message: 'Cached course materials cleared.' });
+      } else if (result.error.code === 'session_expired') reconnect();
+      else setCacheStatus({ message: result.error.message, error: true });
+    } catch {
+      setCacheStatus({ message: 'Could not clear cached course materials. Try again.', error: true });
+    } finally {
+      setClearingCache(false);
+    }
+  }
   useEffect(() => {
     let current = true;
     void desktop.listCourses().then((result) => {
@@ -154,6 +174,14 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
           setCourses({ status: 'loading' });
           setAttempt(attempt + 1);
         }}>Refresh courses</button>}
+        {desktop.mode === 'brightspace' && (
+          <>
+            <button className="secondary" disabled={clearingCache} onClick={() => void clearCache()}>
+              {clearingCache ? 'Clearing cached materials…' : 'Clear cached materials'}
+            </button>
+            {cacheStatus && <p role={cacheStatus.error ? 'alert' : 'status'}>{cacheStatus.message}</p>}
+          </>
+        )}
       </section>
       {selectedCourse ? (
         <QuestionForm key={selectedCourse.courseId} desktop={desktop} reconnect={reconnect} course={selectedCourse} />
@@ -173,16 +201,23 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
   const [documentId, setDocumentId] = useState('');
   const [question, setQuestion] = useState('');
   const [validation, setValidation] = useState('');
-  const [submission, setSubmission] = useState<CourseQuestion>();
+  const [preview, setPreview] = useState<SourcePreview>();
+  const [approved, setApproved] = useState(false);
+  const [approving, setApproving] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [sending, setSending] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const active = useRef(false);
+  const visiblePreview = useRef<string | undefined>(undefined);
+  const reviewRequest = useRef(0);
 
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
-  }, []);
+    return () => {
+      active.current = false;
+      if (visiblePreview.current) void desktop.discardPreview(visiblePreview.current).catch(() => {});
+    };
+  }, [desktop]);
 
   useEffect(() => {
     let current = true;
@@ -198,11 +233,17 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
   const materials = documents.status === 'ready' ? documents.items : [];
   const hasPdf = materials.some((document) => document.supported);
   const selectedDocument = materials.find((document) => document.documentId === documentId && document.supported);
-  const canSubmit = desktop.mode === 'fixture' && hasPdf && (!documentId || !!selectedDocument);
+  const canSubmit = hasPdf && (!documentId || !!selectedDocument);
 
   function clearFeedback() {
+    ++reviewRequest.current;
+    if (visiblePreview.current) void desktop.discardPreview(visiblePreview.current).catch(() => {});
+    visiblePreview.current = undefined;
     setFeedback('');
-    setSubmission(undefined);
+    setPreview(undefined);
+    setApproved(false);
+    setApproving(false);
+    setSending(false);
   }
 
   function refreshMaterials() {
@@ -216,6 +257,7 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
     event.preventDefault();
     if (!canSubmit || sending) return;
     clearFeedback();
+    const submitted = reviewRequest.current;
     const trimmed = question.trim();
     if (!trimmed || trimmed.length > QUESTION_MAX_LENGTH) {
       setValidation(trimmed ? `Use ${QUESTION_MAX_LENGTH} characters or fewer.` : 'Enter a study question.');
@@ -226,14 +268,19 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
     setValidation('');
     setSending(true);
     try {
-      const result = await desktop.submitQuestion({
+      const result = await desktop.requestPreview({
         courseId: course.courseId,
         ...(selectedDocument ? { documentId: selectedDocument.documentId } : {}),
         question: trimmed,
       });
-      if (!active.current) return;
-      if (result.ok) setSubmission(result.value);
-      else if (result.error.code === 'session_expired') reconnect();
+      if (!active.current || submitted !== reviewRequest.current) {
+        if (result.ok) void desktop.discardPreview(result.value.previewId).catch(() => {});
+        return;
+      }
+      if (result.ok) {
+        visiblePreview.current = result.value.previewId;
+        setPreview(result.value);
+      } else if (result.error.code === 'session_expired') reconnect();
       else if (result.error.code === 'access_denied' || result.error.code === 'document_unavailable') {
         const problem = result.error.code === 'access_denied' ? 'Access to this lecture was denied.' : 'This lecture is no longer available.';
         setFeedback(`${problem} Choose another lecture or course.`);
@@ -241,11 +288,41 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
           setDocumentId('');
           setDocuments({ status: 'ready', items: materials.filter((document) => document.documentId !== selectedDocument.documentId) });
         }
-      } else setFeedback('Could not submit your question. Try again.');
+      } else if (desktop.mode === 'fixture' && result.error.code === 'internal_error') {
+        setFeedback('Could not submit your question. Try again.');
+      } else setFeedback(result.error.message);
     } catch {
-      if (active.current) setFeedback('Could not submit your question. Try again.');
+      if (active.current && submitted === reviewRequest.current) setFeedback('Could not submit your question. Try again.');
     } finally {
-      if (active.current) setSending(false);
+      if (active.current && submitted === reviewRequest.current) setSending(false);
+    }
+  }
+
+  async function approve(previewId: string) {
+    if (approving || approved || visiblePreview.current !== previewId) return;
+    setApproving(true);
+    setFeedback('');
+    try {
+      const result = await desktop.approvePreview(previewId);
+      if (!active.current || visiblePreview.current !== previewId) return;
+      if (result.ok && result.value.previewId === previewId) setApproved(true);
+      else if (!result.ok && ['preview_refresh_required', 'preview_not_found'].includes(result.error.code)) {
+        clearFeedback();
+        setFeedback('The passages changed or expired. Review sources again before approving.');
+      } else setFeedback(result.ok ? 'The approval could not be verified.' : result.error.message);
+    } catch {
+      if (active.current && visiblePreview.current === previewId) setFeedback('Could not approve the source preview. Try again.');
+    } finally {
+      if (active.current && visiblePreview.current === previewId) setApproving(false);
+    }
+  }
+
+  async function openSource(previewId: string, sourceDocumentId: string) {
+    try {
+      const result = await desktop.openPreviewSource(previewId, sourceDocumentId);
+      if (active.current && visiblePreview.current === previewId && !result.ok) setFeedback(result.error.message);
+    } catch {
+      if (active.current && visiblePreview.current === previewId) setFeedback('Could not open the source link.');
     }
   }
 
@@ -281,20 +358,42 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
           onChange={(event) => { setQuestion(event.target.value); setValidation(''); clearFeedback(); }} />
         <p id="question-limit" className="hint">Use up to {QUESTION_MAX_LENGTH} characters.</p>
         {validation && <p id="question-error" role="alert">{validation}</p>}
-        {desktop.mode === 'fixture' ? (
-          <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>{sending ? 'Submitting…' : 'Submit question'}</button>
-        ) : <p className="hint">Question submission will be available when source preview is connected.</p>}
+        <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>
+          {sending ? 'Reviewing sources…' : desktop.mode === 'fixture' ? 'Submit question' : 'Review sources'}
+        </button>
       </form>
       {feedback && <p className="feedback" role="alert">{feedback}</p>}
       <div className="submission" role="status">
-        {submission && (
+        {preview && (
           <>
-            <strong>Sample submission received</strong>
-            <p>{submission.question}</p>
-            <p className="hint">{course.title} · {submission.documentId ? selectedDocument?.title : 'Entire course'}</p>
+            <strong>{desktop.mode === 'fixture' ? 'Sample submission received' : 'Sources ready to review'}</strong>
+            <p>{preview.question}</p>
+            <p className="hint">{course.title} · {selectedDocument?.title ?? 'Entire course'}</p>
           </>
         )}
       </div>
+      {preview && (
+        <section className="source-preview" aria-labelledby="sources-heading">
+          <h3 id="sources-heading">Source passages</h3>
+          <ol>
+            {preview.excerpts.map((source, index) => (
+              <li key={`${source.documentId}:${source.sourceRevision}:${source.page}:${index}`}>
+                <p><strong>{source.title}</strong> · PDF page {source.page}</p>
+                <blockquote>{source.text}</blockquote>
+                {source.hasSourceLink && (
+                  <button type="button" className="secondary" onClick={() => void openSource(preview.previewId, source.documentId)}>
+                    Open {source.title} in Brightspace
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          {desktop.mode === 'fixture' && !approved && <button type="button" aria-disabled={approving || undefined}
+            onClick={() => void approve(preview.previewId)}>{approving ? 'Approving…' : 'Approve sample sources'}</button>}
+          {approved && <p role="status">Sample sources approved.</p>}
+          {desktop.mode === 'brightspace' && <p className="hint">Lesson generation will be available when the local job service is connected.</p>}
+        </section>
+      )}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import electron from 'electron';
 const brightspace = process.argv.includes('--brightspace');
 const scenarios = [
   'ready', 'empty', 'course-error', 'document-error', 'slow-documents',
-  'expired', 'denied', 'unavailable', 'submit-error',
+  'expired', 'denied', 'unavailable', 'submit-error', 'preview-empty', 'preview-stale',
 ];
 const runs = brightspace
   ? [{ name: 'Brightspace', args: ['--brightspace-smoke'] }]
