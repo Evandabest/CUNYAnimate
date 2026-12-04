@@ -1,0 +1,30 @@
+{
+  "title": "Push and pop a stack",
+  "fps": 30,
+  "presenter": {"cast": ""},
+  "rules": {"start": 0, "gap": 0, "tail": 1},
+  "segments": [
+    {
+      "id": "01_push",
+      "narration": "Push A onto the stack.",
+      "source": {"title": "Synthetic stack notes", "page": 1},
+      "board": [
+        {"at": "start", "chalk": "Push A", "x": 80, "y": 205, "size": "l", "quiet": true, "dur": 8},
+        {"at": "start", "stroke": "box", "points": [165, 510, 210, 160], "dur": 8},
+        {"at": "start", "chalk": "A", "x": 240, "y": 541, "size": "l", "color": "yellow", "quiet": true, "dur": 8},
+        {"at": "start", "chalk": "Synthetic stack notes / p. 1", "x": 80, "y": 860, "size": "m", "quiet": true, "dur": 8}
+      ]
+    },
+    {
+      "id": "02_pop",
+      "narration": "Pop A from the top, and the stack is empty again.",
+      "source": {"title": "Synthetic stack notes", "page": 1},
+      "board": [
+        {"at": "start", "chalk": "Pop A", "x": 80, "y": 205, "size": "l", "quiet": true, "dur": 8},
+        {"at": "start", "stroke": "box", "points": [165, 510, 210, 160], "dur": 8},
+        {"at": "start", "chalk": "Empty", "x": 425, "y": 541, "size": "l", "color": "yellow", "quiet": true, "dur": 8},
+        {"at": "start", "chalk": "Synthetic stack notes / p. 1", "x": 80, "y": 860, "size": "m", "quiet": true, "dur": 8}
+      ]
+    }
+  ]
+}
