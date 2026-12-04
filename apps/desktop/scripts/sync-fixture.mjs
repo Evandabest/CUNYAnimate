@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { BrightspaceClient } from '@cunyanimate/brightspace';
 import { createLocalIngestionClient, syncDocument } from '../src/main/document-sync.mts';
+import { createSourceReview } from '../src/main/source-review.mts';
 
 const apiDir = fileURLToPath(new URL('../../../services/api/', import.meta.url));
 const python = process.env.CUNYANIMATE_PYTHON
@@ -116,6 +117,40 @@ assert len(hits) == 1
 print(json.dumps({key: hits[0][key] for key in ("document_id", "source_revision", "page")}))
 `, [join(profile, 'cunyanimate.db'), accountId, courseId]));
     assert.deepEqual(hit, { document_id: documentId, source_revision: change.source_revision, page: 2 });
+
+    current = updated;
+    const workspace = {
+      async getConnectionState() { return brightspace.getConnectionState(); },
+      async listDocuments(id) {
+        return { ok: true, value: (await brightspace.listDocuments(id)).map(document => ({ ...document, supported: true })) };
+      },
+    };
+    let opened;
+    const review = createSourceReview(workspace, { client: brightspace, localApi, async openSource(url) { opened = url; } });
+    const question = { courseId, documentId, question: '  What about   replacementphrase?  ' };
+    const response = await review.requestPreview(question);
+    assert.equal(response.ok, true);
+    assert.equal(response.value.question, 'What about replacementphrase?');
+    assert.deepEqual(response.value.excerpts, [{
+      documentId, sourceRevision: change.source_revision, title: 'lecture.pdf', page: 2, text: 'replacementphrase', hasSourceLink: true,
+    }]);
+    const { previewId } = response.value;
+    assert.equal((await review.openPreviewSource(previewId, documentId)).ok, true);
+    assert.equal(opened, source.expected.documents[0].sourceUrl);
+    assert.equal((await review.approvePreview(previewId)).error.code, 'generation_unavailable');
+    await review.discardPreview(previewId);
+    assert.equal((await review.approvePreview(previewId)).error.code, 'preview_refresh_required');
+
+    const mismatched = createSourceReview(workspace, { client: brightspace, openSource: async () => {}, localApi: {
+      ...localApi,
+      async preview(...args) {
+        const preview = await localApi.preview(...args);
+        preview.excerpts[0].source_revision = 'a-different-revision';
+        return preview;
+      },
+    } });
+    assert.equal((await mismatched.requestPreview(question)).error.code, 'invalid_preview');
+    console.log('Source preview verified the synced revision and physical PDF page through Flask.');
 
     for (const result of [first, repeat, change]) {
       console.log(`${result.outcome} ${result.course_id}/${result.document_id} revision ${result.source_revision}`);

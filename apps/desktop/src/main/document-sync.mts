@@ -113,7 +113,7 @@ export async function syncDocument(options: {
   }
 }
 
-class LocalIngestionError extends Error {
+export class LocalIngestionError extends Error {
   readonly code: string;
 
   constructor(code: string) {
@@ -196,6 +196,11 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
       form.set('file', new Blob([Buffer.from(pdf.bytes)], { type: 'application/pdf' }), 'document.pdf');
       const result = await post('/v1/documents', form, { 'X-Account-Scope': account.scopeToken }, signal);
       return ingestionResult(result, metadata);
+    },
+    preview(account: ActiveAccount, courseId: string, documentId: string | undefined, question: string, signal: AbortSignal) {
+      return post('/v1/previews', JSON.stringify({
+        contract_version: contractVersion, course_id: courseId, document_id: documentId, question,
+      }), { 'Content-Type': 'application/json', 'X-Account-Scope': account.scopeToken }, signal);
     },
   };
 }
