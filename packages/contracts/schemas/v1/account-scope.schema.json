@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cunyanimate.local/contracts/v1/account-scope.schema.json",
+  "title": "Account scope activation or invalidation",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "action": {
+          "const": "activate"
+        },
+        "account_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_token": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "contract_version",
+        "action",
+        "account_id",
+        "scope_token"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "action": {
+          "const": "invalidate"
+        },
+        "account_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "enum": [
+            "sign_out",
+            "session_expired",
+            "account_switch",
+            "shutdown"
+          ]
+        }
+      },
+      "required": [
+        "contract_version",
+        "action",
+        "account_id",
+        "reason"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

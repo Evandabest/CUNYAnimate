@@ -1,0 +1,10 @@
+{
+  "contract_version": "1.0.0",
+  "state": "session_expired",
+  "account_id": "acct-0001",
+  "updated_at": "2030-01-01T00:00:00Z",
+  "error": {
+    "code": "session_expired",
+    "message": "Sign in again."
+  }
+}

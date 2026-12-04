@@ -1,0 +1,6 @@
+{
+  "contract_version": "1.0.0",
+  "action": "invalidate",
+  "account_id": "acct-0001",
+  "reason": "sign_out"
+}

@@ -1,0 +1,11 @@
+{
+  "contract_version": "1.0.0",
+  "account_id": "acct-0001",
+  "course_id": "course-0001",
+  "document_id": "doc-0001",
+  "title": "Synthetic Lecture 1",
+  "source_link": "https://example.invalid/course-0001/doc-0001",
+  "source_revision": "rev-0003",
+  "size_bytes": 12345,
+  "revision_hint": "etag-abc"
+}

@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0.0",
+  "preview_id": "prev-0001",
+  "account_id": "acct-0001",
+  "course_id": "course-0001",
+  "question": "What is a synthetic example?",
+  "expires_at": "2030-01-01T00:00:00Z",
+  "excerpts": [
+    {
+      "document_id": "doc-0001",
+      "source_revision": "rev-0003",
+      "page": 2,
+      "text": "Synthetic excerpt text."
+    }
+  ]
+}
