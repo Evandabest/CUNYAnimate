@@ -1,0 +1,49 @@
+:root {
+  color: #14283e;
+  background: #f1f5fa;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 10vw, 5rem) 1.75rem;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  letter-spacing: -0.045em;
+}
+
+p {
+  margin: 0;
+}
+
+[role='status'] {
+  color: #43576d;
+}
+
+section {
+  margin-top: 2.5rem;
+  padding: 1.5rem;
+  border: 1px solid #c7d4e3;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #43576d;
+}
+
+[data-course-title] {
+  font-size: 1.25rem;
+  font-weight: 600;
+}

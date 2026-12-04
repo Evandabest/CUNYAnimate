@@ -1,0 +1,26 @@
+{
+  "name": "@cunyanimate/desktop",
+  "version": "0.1.0",
+  "productName": "CUNYAnimate",
+  "private": true,
+  "main": "dist/main.cjs",
+  "scripts": {
+    "dev": "node scripts/build.mjs --development && electron .",
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.6.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
