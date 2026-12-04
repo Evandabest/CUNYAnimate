@@ -61,7 +61,8 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     }`);
   }
 
-  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), Object.keys(workspaceChannels).sort());
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), 'mode'].sort());
+  assert.equal(await run('window.desktop.mode'), 'fixture');
   assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron]'),
     ['undefined', 'undefined', 'undefined', 'undefined']);
 
