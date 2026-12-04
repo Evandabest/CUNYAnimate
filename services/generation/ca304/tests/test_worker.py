@@ -1,13 +1,18 @@
 import json
 import os
+from pathlib import Path
+import subprocess
 import sys
 from threading import Event, Thread
+from time import monotonic, sleep
 
 import pytest
 
 from services.generation.ca204.fixtures import FixtureStoryboardPlanner, evidence_fixture
 from services.generation.ca204.storyboard import OutputBudget, validate_and_freeze
-from services.generation.ca304.audio import SAMPLE_RATE, WordBoundary, write_pcm
+from services.generation.ca304.audio import AzureVoice, SAMPLE_RATE, WordBoundary, write_pcm
+from services.generation.ca304.limits import WorkerLimits
+from services.generation.runtime import ProviderFailure, run_provider
 from services.generation.ca304.toolkit import supervise
 from services.generation.ca304.worker import RenderCancelled, render_storyboard
 
@@ -40,7 +45,19 @@ class InspectRenderer:
         self.calls += 1
         assert (workspace / "lesson.vtt").is_file()
         assert not (workspace / "source-manifest.json").exists()
-        (workspace / "lesson.mp4").write_bytes(b"fixture output")
+        make_mp4(workspace)
+
+
+def make_mp4(workspace, *, audio=True, video_short=False):
+    timeline = json.loads((workspace / "timeline.json").read_text())
+    duration = timeline["totalFrames"] / timeline["fps"]
+    command = [
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+        f"color=s=32x32:r=30:d={duration - 1 if video_short else duration}",
+    ]
+    if audio:
+        command += ["-i", str(workspace / "narration.wav"), "-c:a", "aac"]
+    subprocess.run([*command, "-c:v", "mpeg4", str(workspace / "lesson.mp4")], check=True, timeout=10)
 
 
 def read_output(manifest):
@@ -117,12 +134,16 @@ def test_cue_timing_and_fresh_audio(storyboard, tmp_path, word_events):
     assert voice.calls[:-1] == expected_calls
 
 
-@pytest.mark.parametrize("change", ["expression", "narration"])
+@pytest.mark.parametrize("change", ["expression", "narration", "scene_type", "scene_path"])
 def test_invalid_frozen_input_fails_before_synthesis(storyboard, tmp_path, change):
     if change == "expression":
         storyboard["scenes"][1]["visuals"][1]["step_number"] = 0
-    else:
+    elif change == "narration":
         storyboard["scenes"][0]["narration"][0]["text"] = "Modified after freezing."
+    elif change == "scene_type":
+        storyboard["scenes"][0]["type"] = "custom_code"
+    else:
+        storyboard["scenes"][0]["id"] = "../other-attempt"
     voice, renderer = FakeVoice([]), InspectRenderer()
     with pytest.raises(ValueError, match="valid frozen"):
         render_storyboard(storyboard, tmp_path, voice, renderer)
@@ -198,3 +219,138 @@ raise SystemExit(7)
     assert list(work.iterdir()) == []
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text()), 0)
+
+
+@pytest.mark.parametrize(("fault", "message"), [
+    ("corrupt", "MP4 probe exited"),
+    ("no_audio", "requires one readable audio track"),
+    ("short_video", "track duration"),
+    ("captions", "WebVTT timing"),
+    ("stale_timeline", "mismatched timeline"),
+    ("missing_source", "mismatched source manifest"),
+    ("outside", "unsafe link"),
+])
+def test_invalid_staged_media_is_removed(storyboard, tmp_path, monkeypatch, fault, message):
+    work = tmp_path / "work"
+    work.mkdir()
+    outside = tmp_path / "outside.mp4"
+    outside.write_bytes(b"outside")
+
+    class BadRenderer:
+        def render(self, workspace, checkpoint):
+            if fault == "corrupt":
+                (workspace / "lesson.mp4").write_bytes(b"broken")
+            elif fault == "outside":
+                (workspace / "lesson.mp4").symlink_to(outside)
+            else:
+                make_mp4(workspace, audio=fault != "no_audio", video_short=fault == "short_video")
+            if fault == "captions":
+                path = workspace / "lesson.vtt"
+                path.write_text(path.read_text().replace("00:00:02.000", "00:05:02.000", 1))
+            if fault == "stale_timeline":
+                path = workspace / "timeline.json"
+                timeline = json.loads(path.read_text())
+                timeline["script_revision"] = "stale"
+                path.write_text(json.dumps(timeline))
+
+    if fault == "missing_source":
+        from services.generation.ca304 import worker
+        original = worker.write_json
+
+        def write_json(path, value):
+            if path.name == "source-manifest.json":
+                value = {**value, "sources": {}}
+            original(path, value)
+
+        monkeypatch.setattr(worker, "write_json", write_json)
+
+    with pytest.raises(RuntimeError, match=message):
+        render_storyboard(storyboard, work, FakeVoice([(48_000, []), (84_000, [])]), BadRenderer())
+    assert list(work.iterdir()) == []
+    assert outside.read_bytes() == b"outside"
+
+
+@pytest.mark.parametrize("fault", ["timeout", "storage"])
+def test_running_render_is_terminated_by_worker_limits(storyboard, tmp_path, fault):
+    work = tmp_path / "work"
+    work.mkdir()
+    pid_file = tmp_path / "pids"
+    child = """
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+descendant = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+Path(sys.argv[1]).write_text(f"{os.getpid()} {descendant.pid}")
+if sys.argv[2] == "storage":
+    with Path("oversized").open("wb") as output:
+        output.truncate(4 * 1024 * 1024)
+time.sleep(60)
+"""
+
+    class StalledRenderer:
+        def render(self, workspace, checkpoint):
+            supervise(
+                [sys.executable, "-c", child, str(pid_file), fault],
+                workspace, workspace / "render.log", checkpoint, 10, "Test renderer",
+            )
+
+    started = monotonic()
+    with pytest.raises(RuntimeError, match="timed out" if fault == "timeout" else "storage limit"):
+        render_storyboard(
+            storyboard, work, FakeVoice([(48_000, []), (84_000, [])]), StalledRenderer(),
+            limits=WorkerLimits(workspace_bytes=2 * 1024 * 1024, render_seconds=1),
+        )
+    assert monotonic() - started < 5
+    assert list(work.iterdir()) == []
+    for pid in map(int, pid_file.read_text().split()):
+        deadline = monotonic() + 2
+        while True:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            assert monotonic() < deadline, f"Render process {pid} survived cleanup"
+            sleep(0.05)
+
+
+def _stalled_provider(pid_path):
+    Path(pid_path).write_text(str(os.getpid()))
+    sleep(60)
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_provider_supervisor_stops_blocked_io(tmp_path, cancel):
+    pid_path = tmp_path / "provider.pid"
+
+    def checkpoint():
+        if cancel and pid_path.exists():
+            raise RenderCancelled("cancelled")
+
+    with pytest.raises(RenderCancelled if cancel else ProviderFailure, match="cancelled" if cancel else "timeout"):
+        run_provider(_stalled_provider, (pid_path,), 3, checkpoint)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_path.read_text()), 0)
+
+
+@pytest.mark.parametrize(("code", "message"), [
+    ("credentials", "rejected the credentials"),
+    ("throttled", "rate-limited"),
+    ("timeout", "timed out"),
+    ("private provider details", "did not complete narration"),
+])
+def test_azure_failure_cleans_workspace_and_skips_render(storyboard, tmp_path, monkeypatch, code, message):
+    monkeypatch.setenv("AZURE_SPEECH_KEY", "private-key")
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "eastus")
+
+    def fail(*args):
+        raise ProviderFailure(code)
+
+    monkeypatch.setattr("services.generation.ca304.audio.run_provider", fail)
+    renderer = InspectRenderer()
+    with pytest.raises(RuntimeError, match=message) as failure:
+        render_storyboard(storyboard, tmp_path, AzureVoice(), renderer)
+    assert "private" not in str(failure.value)
+    assert renderer.calls == 0
+    assert list(tmp_path.iterdir()) == []

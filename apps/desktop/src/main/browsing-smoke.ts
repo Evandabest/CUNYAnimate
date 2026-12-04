@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
 import { BrightspaceClient, BrightspaceError } from '@cunyanimate/brightspace';
-import { workspaceChannels } from '../shared/desktop';
+import { sourceReviewChannels, workspaceChannels } from '../shared/desktop';
 
 const secret = 'synthetic-session-sentinel';
 const origin = 'https://brightspace.example.invalid';
@@ -82,7 +82,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await run(`${target}.click()`);
   }
 
-  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), 'mode'].sort());
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), 'mode'].sort());
   assert.equal(await run('window.desktop.mode'), 'brightspace');
   assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron, document.cookie]'),
     ['undefined', 'undefined', 'undefined', 'undefined', '']);
@@ -121,7 +121,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await click('input[value="910001"]');
   }
   await visible('#lecture', 'connector-lecture.pdf');
-  assert.equal(await run(`document.querySelector('button[type=submit]')`), null);
+  assert.equal(await run(`document.querySelector('button[type=submit]').textContent.trim()`), 'Review sources');
   const metadata = await run(`Promise.all([
     window.desktop.getConnectionState(), window.desktop.listCourses(), window.desktop.listDocuments('910001'),
     window.desktop.submitQuestion({courseId:'910001', documentId:'920001', question:'How?'})
@@ -131,6 +131,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   assert.equal(metadata[2].value[0].sourceUrl, `${origin}/lecture.pdf`);
   assert.equal(metadata[2].value[0].documentId, '920001');
   assert.equal(metadata[3].error.code, 'preview_unavailable');
+  assert.equal(await run("window.desktop.clearCachedMaterials('unexpected').then(result => result.error.code)"), 'invalid_request');
 
   if (!restore) {
     fixture.nextDocuments = 'expired';

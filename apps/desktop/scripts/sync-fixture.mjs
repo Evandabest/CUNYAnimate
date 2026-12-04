@@ -9,6 +9,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { BrightspaceClient } from '@cunyanimate/brightspace';
 import { createLocalIngestionClient, syncDocument } from '../src/main/document-sync.mts';
+import { createSourceReview } from '../src/main/source-review.mts';
+import { createSourceSession } from '../src/main/source-session.mts';
 
 const apiDir = fileURLToPath(new URL('../../../services/api/', import.meta.url));
 const python = process.env.CUNYANIMATE_PYTHON
@@ -117,11 +119,57 @@ print(json.dumps({key: hits[0][key] for key in ("document_id", "source_revision"
 `, [join(profile, 'cunyanimate.db'), accountId, courseId]));
     assert.deepEqual(hit, { document_id: documentId, source_revision: change.source_revision, page: 2 });
 
+    current = updated;
+    const workspace = {
+      async getConnectionState() { return brightspace.getConnectionState(); },
+      async listDocuments(id) {
+        return { ok: true, value: (await brightspace.listDocuments(id)).map(document => ({ ...document, supported: true })) };
+      },
+    };
+    const sources = createSourceSession(brightspace, localApi);
+    const { value: activeScope } = await sources.runScoped(async account => account.scopeToken);
+    let opened;
+    const review = createSourceReview(workspace, { origin: brightspace.origin, sources, localApi, async openSource(url) { opened = url; } });
+    const question = { courseId, documentId, question: '  What about   replacementphrase?  ' };
+    const response = await review.requestPreview(question);
+    assert.equal(response.ok, true);
+    assert.equal(response.value.question, 'What about replacementphrase?');
+    assert.deepEqual(response.value.excerpts, [{
+      documentId, sourceRevision: change.source_revision, title: 'lecture.pdf', page: 2, text: 'replacementphrase', hasSourceLink: true,
+    }]);
+    const { previewId } = response.value;
+    assert.equal((await review.openPreviewSource(previewId, documentId)).ok, true);
+    assert.equal(opened, source.expected.documents[0].sourceUrl);
+    assert.equal((await review.approvePreview(previewId)).error.code, 'generation_unavailable');
+    await review.discardPreview(previewId);
+    assert.equal((await review.approvePreview(previewId)).error.code, 'preview_refresh_required');
+
+    const mismatched = createSourceReview(workspace, { origin: brightspace.origin, sources, openSource: async () => {}, localApi: {
+      ...localApi,
+      async preview(...args) {
+        const preview = await localApi.preview(...args);
+        preview.excerpts[0].source_revision = 'a-different-revision';
+        return preview;
+      },
+    } });
+    assert.equal((await mismatched.requestPreview(question)).error.code, 'invalid_preview');
+    console.log('Source preview verified the synced revision and physical PDF page through Flask.');
+
     for (const result of [first, repeat, change]) {
       console.log(`${result.outcome} ${result.course_id}/${result.document_id} revision ${result.source_revision}`);
     }
     console.log(`rejected ${courseId}/${documentId} (${rejected.code})`);
     console.log(`Search verified ${hit.document_id} revision ${hit.source_revision} page ${hit.page}.`);
+
+    await sources.retire('sign_out');
+    const stale = await fetch(`http://127.0.0.1:${port}/v1/previews`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': activeScope, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contract_version: '1.0.0', course_id: courseId, question: 'replacementphrase' }),
+    });
+    assert.equal(stale.status, 403);
+    assert.equal((await stale.json()).error.code, 'account_scope_inactive');
+    console.log('Revoked local scope rejected.');
   } finally {
     if (server && server.exitCode === null && server.signalCode === null) {
       const exit = once(server, 'exit');

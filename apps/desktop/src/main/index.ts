@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol, session } from 'electron';
+import { app, BrowserWindow, net, protocol, session, shell } from 'electron';
 import { createDesktopBrightspaceClient } from '@cunyanimate/brightspace/electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,7 +6,9 @@ import { FIXTURE_RENDERER_ARGUMENT } from '../shared/desktop';
 import { runBrightspaceSmoke } from './brightspace-smoke';
 import { createBrightspaceWorkspace } from './brightspace-workspace';
 import { checkBrightspaceBrowsing, createBrowsingFixture } from './browsing-smoke';
+import { createLocalIngestionClient } from './document-sync.mts';
 import { checkFixtureScreen, recordQuestionSubmissions } from './smoke';
+import { createSourceReview } from './source-review.mts';
 import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
 import { registerWorkspaceHandlers } from './workspace-ipc';
 
@@ -98,11 +100,37 @@ void app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
-  const workspace = recorded?.adapter ?? fixture ?? createBrightspaceWorkspace(browsingFixture?.client ?? createDesktopBrightspaceClient({
+  const client = fixture ? undefined : browsingFixture?.client ?? createDesktopBrightspaceClient({
     lpVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LP_VERSION,
     leVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LE_VERSION,
-  }));
-  registerWorkspaceHandlers(workspace, (event) => {
+  });
+  const token = process.env.CUNYANIMATE_LOCAL_TOKEN;
+  const service = client && !browsingFixture && token ? createLocalIngestionClient(
+    process.env.CUNYANIMATE_LOCAL_ORIGIN ?? `http://127.0.0.1:${process.env.CUNYANIMATE_PORT ?? '8750'}`, token,
+  ) : undefined;
+  const liveWorkspace = client ? createBrightspaceWorkspace(client, service) : undefined;
+  const workspace = recorded?.adapter ?? fixture ?? liveWorkspace!;
+  const review = createSourceReview(workspace, {
+    origin: client?.origin, localApi: service, sources: liveWorkspace?.sources,
+    fixture: useFixture ? scenario : undefined,
+    openSource: useFixture ? async () => {} : (url) => shell.openExternal(url),
+  });
+  if (liveWorkspace && service) {
+    let shutdown: 'running' | 'revoking' | 'revoked' = 'running';
+    app.on('before-quit', event => {
+      if (shutdown === 'revoked') return;
+      event.preventDefault();
+      if (shutdown === 'revoking') return;
+      shutdown = 'revoking';
+      void liveWorkspace.sources.retire('shutdown').catch(() => {
+        console.error('Could not revoke the local account scope during shutdown.');
+      }).finally(() => {
+        shutdown = 'revoked';
+        app.quit();
+      });
+    });
+  }
+  registerWorkspaceHandlers(workspace, review, (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;
   });

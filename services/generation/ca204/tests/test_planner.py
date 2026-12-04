@@ -187,7 +187,16 @@ def test_openai_rejects_unusable_responses(inputs, response, code):
     assert "private text" not in str(result.to_dict())
 
 
-def test_http_client_posts_and_closes_connection(inputs):
+@pytest.fixture
+def inline_provider(monkeypatch):
+    # Mock the HTTP transport in this process. The supervisor is tested separately.
+    monkeypatch.setattr(
+        "services.generation.ca204.openai_planner.run_provider",
+        lambda request, args, timeout, checkpoint: request(*args),
+    )
+
+
+def test_http_client_posts_and_closes_connection(inputs, inline_provider):
     evidence, question, budget, candidate = inputs
     with patch("services.generation.ca204.openai_planner.HTTPSConnection") as connect:
         connection = connect.return_value
@@ -210,7 +219,7 @@ def test_http_client_posts_and_closes_connection(inputs):
     (TimeoutError("private text"), "generation_timeout"),
     (HTTPException("private text"), "generation_failed"),
 ])
-def test_http_errors_return_safe_typed_result(inputs, failure, code):
+def test_http_errors_return_safe_typed_result(inputs, failure, code, inline_provider):
     evidence, question, budget, _ = inputs
     with patch("services.generation.ca204.openai_planner.HTTPSConnection") as connect:
         connection = connect.return_value
@@ -220,3 +229,20 @@ def test_http_errors_return_safe_typed_result(inputs, failure, code):
     connection.close.assert_called_once()
     assert result == PlanningError(code)
     assert "private text" not in str(result.to_dict())
+
+
+@pytest.mark.parametrize(("status", "code"), [(401, "generation_credentials"), (403, "generation_credentials"),
+                                              (429, "generation_throttled")])
+def test_openai_http_status_is_actionable_and_redacted(inputs, status, code, inline_provider):
+    evidence, question, budget, _ = inputs
+    with patch("services.generation.ca204.openai_planner.HTTPSConnection") as connect:
+        connection = connect.return_value
+        response = connection.getresponse.return_value
+        response.status = status
+        response.reason = "private diagnostics"
+        planner = OpenAIStoryboardPlanner("model", OpenAIResponsesClient("synthetic-key"))
+        result = planner.plan(evidence, question, budget, processing_permitted=True)
+        assert result == PlanningError(code)
+        assert "synthetic-key" not in str(result.to_dict())
+        assert response.read.call_count == 0
+        connection.close.assert_called_once()

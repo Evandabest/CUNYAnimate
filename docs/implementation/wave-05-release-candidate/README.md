@@ -2,7 +2,9 @@
 
 [Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
 
-Start from the verified integration commit for [Wave 4](../wave-04-end-to-end-mvp/README.md). The four tickets below can run in parallel.
+Use the fixture-tested Wave 04 commit `0280791d05e60e5bc25ef420d2abb16aae5907c7` as the baseline. The SQLite schema 3-to-4 upgrade passed with an indexed synthetic PDF. The [Wave 04 verification record](../wave-04-end-to-end-mvp/SMOKE_TEST.md) lists the tests and remaining recovery limits.
+
+Complete the desktop job and library integration and connect the production generation worker before qualifying an installer or measuring end-to-end generation. Then rerun the Wave 04 desktop exit check with a fresh profile and an upgraded profile. Installer preparation, pilot consent work, and fixture checks can proceed in parallel.
 
 ## Tickets
 
