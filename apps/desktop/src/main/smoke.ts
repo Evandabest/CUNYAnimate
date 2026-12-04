@@ -1,24 +1,180 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
+import { QUESTION_MAX_LENGTH, workspaceChannels, type CourseQuestion, type CourseWorkspaceAdapter } from '../shared/desktop';
 
-export async function checkFixtureScreen(contents: WebContents): Promise<void> {
-  const result = await contents.executeJavaScript(`(async () => {
-    const status = await window.desktop.getStatus();
-    const deadline = Date.now() + 8_000;
-    while (!document.querySelector('[data-course-title]') && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+export function recordQuestionSubmissions(workspace: CourseWorkspaceAdapter) {
+  const requests: CourseQuestion[] = [];
+  const adapter: CourseWorkspaceAdapter = {
+    ...workspace,
+    submitQuestion(request) {
+      requests.push(request);
+      return workspace.submitQuestion(request);
+    },
+  };
+  return { adapter, requests };
+}
+
+export async function checkFixtureScreen(contents: WebContents, scenario: string, requests: CourseQuestion[]) {
+  const run = (code: string) => contents.executeJavaScript(code);
+  const literal = (text: string) => JSON.stringify(text);
+
+  async function waitFor(code: string, label: string) {
+    const deadline = Date.now() + 5_000;
+    do {
+      if (await run(`Boolean(${code})`)) return;
+      await delay(35);
+    } while (Date.now() < deadline);
+    throw new Error(`Timed out waiting for ${label}.`);
+  }
+
+  async function text(selector: string, value: string) {
+    await waitFor(`document.querySelector(${literal(selector)})?.textContent.includes(${literal(value)})`, value);
+  }
+
+  async function button(label: string) {
+    const find = `[...document.querySelectorAll('button')].find(button => button.textContent === ${literal(label)} && !button.disabled)`;
+    await waitFor(find, label);
+    await run(`${find}.click()`);
+  }
+
+  async function course(id: string) {
+    const selector = `input[name=course][value="${id}"]`;
+    await waitFor(`document.querySelector(${literal(selector)})`, id);
+    await run(`document.querySelector(${literal(selector)}).click()`);
+  }
+
+  async function lecture(id: string) {
+    await waitFor(`document.querySelector('#lecture option[value="${id}"]')`, id);
+    await run(`{
+      const lecture = document.querySelector('#lecture');
+      lecture.value = ${literal(id)};
+      lecture.dispatchEvent(new Event('change', { bubbles: true }));
+    }`);
+  }
+
+  async function question(value: string) {
+    await run(`{
+      const textarea = document.querySelector('#question');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, ${literal(value)});
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+  }
+
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), Object.keys(workspaceChannels).sort());
+  assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron]'),
+    ['undefined', 'undefined', 'undefined', 'undefined']);
+
+  if (scenario === 'ready') {
+    await waitFor(`document.querySelector('main button:enabled')`, 'the sample connection button');
+    contents.debugger.attach();
+    async function key(key: string, code: string, keyCode: number) {
+      const event = { key, code, windowsVirtualKeyCode: keyCode };
+      await contents.debugger.sendCommand('Input.dispatchKeyEvent', { ...event, type: 'keyDown' });
+      await contents.debugger.sendCommand('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+    }
+    const tab = () => key('Tab', 'Tab', 9);
+    const space = () => key(' ', 'Space', 32);
+
+    try {
+      await tab();
+      await space();
+      await waitFor(`document.querySelector('input[name=course]')`, 'courses after keyboard connection');
+      assert.equal(await run('document.activeElement.tagName'), 'H1');
+      await tab();
+      await space();
+      await waitFor(`document.querySelector('#lecture:enabled')`, 'lecture materials');
+      const unsupported = await run(`document.querySelector('#lecture option[value=slides-pptx]').disabled`);
+      assert.equal(unsupported, true);
+      await tab();
+      await tab();
+      assert.equal(await run('document.activeElement.id'), 'question');
+      await tab();
+      await space();
+      await text('#question-error', 'Enter a study question.');
+      assert.equal(await run('document.activeElement.id'), 'question');
+      assert.equal(await run(`document.querySelector('#question').getAttribute('aria-invalid')`), 'true');
+      await contents.debugger.sendCommand('Input.insertText', { text: '  How does a stack work?  ' });
+      await tab();
+      await space();
+      await text('.submission', 'Sample submission received');
+      assert.equal(await run('document.activeElement.type'), 'submit');
+      assert.deepEqual(requests, [{ courseId: '910001', question: 'How does a stack work?' }]);
+    } finally {
+      contents.debugger.detach();
     }
 
-    return {
-      status: status.status,
-      course: document.querySelector('[data-course-title]')?.textContent,
-      bridgeMethods: Object.keys(window.desktop),
-      globals: [typeof require, typeof process, typeof Buffer, typeof window.electron],
-    };
-  })()`);
+    await question(' '.repeat(4) + 'a'.repeat(QUESTION_MAX_LENGTH + 1));
+    await button('Submit question');
+    await text('#question-error', `Use ${QUESTION_MAX_LENGTH} characters or fewer.`);
+    assert.equal(requests.length, 1);
+    await lecture('920001');
+    await question('  Explain the first example.  ');
+    await button('Submit question');
+    await text('.submission', 'lecture.pdf');
+    assert.deepEqual(requests[1], { courseId: '910001', documentId: '920001', question: 'Explain the first example.' });
+    await course('910002');
+    await text('.question-panel [role=status]', 'no supported lecture PDFs');
+    assert.equal(await run(`document.querySelector('button[type=submit]').disabled`), true);
+    await button('Disconnect');
+    await text('#connect-heading', 'Connect to browse courses');
+    return;
+  }
 
-  assert.equal(result.status, 'ready');
-  assert.equal(result.course, 'Introduction to Computer Science');
-  assert.deepEqual(result.bridgeMethods, ['getStatus']);
-  assert.deepEqual(result.globals, ['undefined', 'undefined', 'undefined', 'undefined']);
+  await button('Connect sample account');
+  if (scenario === 'empty') {
+    await text('.courses [role=status]', 'This account has no courses.');
+    return;
+  }
+  if (scenario === 'course-error') {
+    await text('.courses [role=alert]', 'Could not load your courses');
+    await button('Retry courses');
+  }
+
+  await course('910001');
+  if (scenario === 'slow-documents') {
+    await text('.question-panel [role=status]', 'Loading lecture materials');
+    await course('course-algorithms');
+    await lecture('lecture-sorting');
+    await delay(1_600);
+    assert.deepEqual(await run(`[...document.querySelector('#lecture').options].map(option => option.value)`), ['', 'lecture-sorting']);
+    await question('What is merge sort?');
+    await button('Submit question');
+    await text('.submission', 'sorting.pdf');
+    assert.deepEqual(requests, [{ courseId: 'course-algorithms', documentId: 'lecture-sorting', question: 'What is merge sort?' }]);
+    await course('910001');
+    assert.equal(await run(`document.querySelector('#lecture').value`), '');
+    return;
+  }
+
+  if (scenario === 'document-error') {
+    await text('.question-panel [role=alert]', 'Could not load lecture materials');
+    await button('Retry materials');
+  }
+  await lecture('920001');
+  await question('How does the first lecture explain a stack?');
+  await button('Submit question');
+
+  switch (scenario) {
+    case 'expired':
+      await text('#connect-heading', 'Session expired');
+      await waitFor(`document.activeElement.textContent === 'Reconnect sample account'`, 'focus on reconnect');
+      await button('Reconnect sample account');
+      await course('910001');
+      break;
+    case 'denied':
+    case 'unavailable':
+      await text('.feedback', scenario === 'denied' ? 'Access to this lecture was denied.' : 'This lecture is no longer available.');
+      assert.equal(await run(`document.querySelector('#lecture option[value="920001"]')`), null);
+      await course('course-algorithms');
+      await lecture('lecture-sorting');
+      break;
+    case 'submit-error':
+      await text('.feedback', 'Could not submit your question.');
+      await button('Submit question');
+      await text('.submission', 'Sample submission received');
+      break;
+    default:
+      await text('.submission', 'Sample submission received');
+  }
 }

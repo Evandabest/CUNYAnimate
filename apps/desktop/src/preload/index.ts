@@ -1,8 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { GET_STATUS, type DesktopApi } from '../shared/desktop';
+import { workspaceChannels, type CourseWorkspaceAdapter } from '../shared/desktop';
 
-const desktop: DesktopApi = {
-  getStatus: () => ipcRenderer.invoke(GET_STATUS),
+const desktop: CourseWorkspaceAdapter = {
+  getConnectionState: () => ipcRenderer.invoke(workspaceChannels.getConnectionState),
+  connect: () => ipcRenderer.invoke(workspaceChannels.connect),
+  disconnect: () => ipcRenderer.invoke(workspaceChannels.disconnect),
+  listCourses: () => ipcRenderer.invoke(workspaceChannels.listCourses),
+  listDocuments: (courseId) => ipcRenderer.invoke(workspaceChannels.listDocuments, courseId),
+  submitQuestion: (request) => ipcRenderer.invoke(workspaceChannels.submitQuestion, request),
 };
 
 contextBridge.exposeInMainWorld('desktop', desktop);
