@@ -1,0 +1,279 @@
+{
+  "origin": "https://brightspace.example.invalid",
+  "scenarios": [
+    {
+      "name": "two-page-courses",
+      "exchanges": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/lp/1.49/enrollments/myenrollments/",
+            "query": {
+              "orgUnitTypeId": "3"
+            }
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Items": [
+                {
+                  "OrgUnit": {
+                    "Id": 910001,
+                    "Name": "Synthetic Automata",
+                    "Code": null,
+                    "HomeUrl": "/d2l/home/910001"
+                  },
+                  "Access": {
+                    "CanAccess": true
+                  }
+                }
+              ],
+              "PagingInfo": {
+                "HasMoreItems": true,
+                "Bookmark": "910001"
+              }
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/lp/1.49/enrollments/myenrollments/",
+            "query": {
+              "orgUnitTypeId": "3",
+              "bookmark": "910001"
+            }
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Items": [
+                {
+                  "OrgUnit": {
+                    "Id": 910002,
+                    "Name": "Synthetic Empty Course",
+                    "Code": null,
+                    "HomeUrl": "/d2l/home/910002"
+                  },
+                  "Access": {
+                    "CanAccess": true
+                  }
+                }
+              ],
+              "PagingInfo": {
+                "HasMoreItems": false,
+                "Bookmark": null
+              }
+            }
+          }
+        }
+      ],
+      "expected": {
+        "courses": [
+          {
+            "courseId": "910001",
+            "title": "Synthetic Automata",
+            "code": null,
+            "sourceUrl": "https://brightspace.example.invalid/d2l/home/910001",
+            "canAccess": true
+          },
+          {
+            "courseId": "910002",
+            "title": "Synthetic Empty Course",
+            "code": null,
+            "sourceUrl": "https://brightspace.example.invalid/d2l/home/910002",
+            "canAccess": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "course-with-pdf",
+      "exchanges": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/le/1.82/910001/content/toc"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Modules": [
+                {
+                  "Title": "Synthetic Unit",
+                  "Topics": [],
+                  "Modules": [
+                    {
+                      "Title": "Synthetic Week",
+                      "Topics": [
+                        {
+                          "TopicId": 920001,
+                          "Title": "lecture.pdf",
+                          "TopicType": 1,
+                          "ActivityType": 1,
+                          "Url": "/content/enforced/910001-synthetic/lecture.pdf",
+                          "LastModifiedDate": "2026-01-02T03:04:05Z"
+                        }
+                      ],
+                      "Modules": []
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/le/1.82/910001/content/topics/920001/file"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/pdf",
+              "content-length": "346",
+              "content-disposition": "attachment; filename=\"lecture.pdf\"",
+              "etag": "\"synthetic-v1\""
+            },
+            "bodyBase64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9Db3VudCAxIC9LaWRzIFszIDAgUl0gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAxMDAgMTAwXSAvUmVzb3VyY2VzIDw8ID4+ID4+CmVuZG9iagp4cmVmCjAgNAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNCAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKMjAzCiUlRU9GCg=="
+          }
+        }
+      ],
+      "expected": {
+        "documents": [
+          {
+            "courseId": "910001",
+            "documentId": "920001",
+            "title": "lecture.pdf",
+            "modulePath": [
+              "Synthetic Unit",
+              "Synthetic Week"
+            ],
+            "sourceUrl": "https://brightspace.example.invalid/content/enforced/910001-synthetic/lecture.pdf",
+            "revisionHint": "2026-01-02T03:04:05Z",
+            "sizeBytes": null
+          }
+        ],
+        "download": {
+          "courseId": "910001",
+          "documentId": "920001",
+          "sourceUrl": "https://brightspace.example.invalid/content/enforced/910001-synthetic/lecture.pdf",
+          "sizeBytes": 346,
+          "revisionHint": "\"synthetic-v1\"",
+          "sha256": "d97a84f7279566075b744e198086c9d8a01eb545439762a48d6cb01e28b43ac7"
+        }
+      }
+    },
+    {
+      "name": "empty-course",
+      "exchanges": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/le/1.82/910002/content/toc"
+          },
+          "response": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Modules": []
+            }
+          }
+        }
+      ],
+      "expected": {
+        "documents": []
+      }
+    },
+    {
+      "name": "expired-session",
+      "exchanges": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/lp/1.49/enrollments/myenrollments/",
+            "query": {
+              "orgUnitTypeId": "3"
+            }
+          },
+          "response": {
+            "status": 401,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Message": "Synthetic login required"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "error": {
+          "code": "session_expired"
+        }
+      }
+    },
+    {
+      "name": "denied-file",
+      "exchanges": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/le/1.82/910001/content/topics/920001/file"
+          },
+          "response": {
+            "status": 403,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Message": "Synthetic permission denied"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "error": {
+          "code": "access_denied"
+        }
+      }
+    },
+    {
+      "name": "missing-file",
+      "exchanges": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/d2l/api/le/1.82/910001/content/topics/920002/file"
+          },
+          "response": {
+            "status": 404,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "Message": "Synthetic missing topic"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "error": {
+          "code": "document_unavailable"
+        }
+      }
+    }
+  ]
+}
