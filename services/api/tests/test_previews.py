@@ -302,6 +302,6 @@ def test_requires_token_and_scope(seeded):
 
 def test_migration_0003_creates_previews(config, app):
     conn = sqlite3.connect(config.db_path)
-    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 3
+    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 4
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='previews'").fetchone()
     conn.close()

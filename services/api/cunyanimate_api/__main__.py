@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import signal
 
 from werkzeug.serving import make_server
 
@@ -29,10 +30,17 @@ def main() -> None:
         host=os.environ.get(HOST_ENV, DEFAULT_HOST),
         port=int(os.environ.get(PORT_ENV, DEFAULT_PORT)),
     )
-    app = create_app(config)
+    app = create_app(config, start_workers=True)
     server = make_server(config.host, config.port, app)
     print(f"cunyanimate_api listening on {config.host}:{server.server_port}", flush=True)
-    server.serve_forever()
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        # Running jobs end as failed/service_shutdown; queued jobs resume next start.
+        app.extensions["jobs"].shutdown()
 
 
 if __name__ == "__main__":

@@ -33,14 +33,14 @@ Outside the repo: `~/Library/Application Support/CUNYAnimate-dev` on macOS, `$XD
 
 ## Routes
 
-`GET /v1/health` (no auth), `GET /v1/fixture/ping` (auth), `POST /v1/account-scope` (auth) and `POST /v1/documents` and `POST /v1/previews` (auth plus account scope; see `packages/contracts/README.md`). PDF limits (`max_pdf_bytes`, `max_pdf_pages`, `chunk_chars`) are `AppConfig` fields. All errors use the versioned JSON error shape.
+`GET /v1/health` (no auth), `GET /v1/fixture/ping` (auth), `POST /v1/account-scope` (auth) and `POST /v1/documents` and `POST /v1/previews` (auth plus account scope; see `packages/contracts/README.md`). PDF limits (`max_pdf_bytes`, `max_pdf_pages`, `chunk_chars`) are `AppConfig` fields. Generation (CA-403): `POST /v1/jobs`, `GET /v1/jobs/{id}`, `POST /v1/jobs/{id}/cancel`, `POST /v1/jobs/{id}/retry`, `GET /v1/videos`, `GET /v1/videos/{id}`, `GET /v1/videos/{id}/media/{video|captions}` and `DELETE /v1/videos/{id}` (auth plus account scope). `job_concurrency` and `job_poll_seconds` are `AppConfig` fields. Media lives under `<app data>/media/` (`videos/`, `staging/`, `work/`). The worker is pluggable (`create_app(config, worker=...)`); `fake_worker.FakeWorker` is the test worker, and the default worker fails jobs with `worker_unavailable` until the real one is wired in. See `CA-403-RESULTS.md` for the publication and reconcile policy. All errors use the versioned JSON error shape.
 
 ## Check
 
 From the repo root:
 
 ```bash
-bash scripts/check-ca303.sh
+bash scripts/check-ca403.sh
 ```
 
 This runs the full pytest suite from a fresh virtual environment and the TypeScript contract check. `scripts/check-ca103.sh` still works.

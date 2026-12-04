@@ -32,3 +32,11 @@ class ScopeStore:
             if hmac.compare_digest(token.encode("utf-8"), scope_token.encode("utf-8")):
                 found = account_id
         return found
+
+    def is_active(self, account_id: str) -> bool:
+        with self._lock:
+            return account_id in self._tokens
+
+    def active_accounts(self) -> list[str]:
+        with self._lock:
+            return sorted(self._tokens)

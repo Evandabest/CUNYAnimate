@@ -7,12 +7,13 @@ import json
 import uuid
 from functools import wraps
 
-from flask import Flask, Response, g, jsonify, request
+from flask import Flask, Response, g, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 from .config import AppConfig
 from .db import read_schema_version, run_migrations
 from .errors import ServiceError
+from . import jobs as jobs_mod
 from . import previews
 from .ingest import ingest_pdf, tmp_dir, validate_metadata
 from .scope import ScopeStore
@@ -44,7 +45,7 @@ def _token_ok(expected: str) -> bool:
     return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
 
 
-def create_app(config: AppConfig) -> Flask:
+def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -> Flask:
     app = Flask(__name__)
     app.config["CUNY_CONFIG"] = config
     config.app_data_dir.mkdir(parents=True, exist_ok=True)
@@ -54,6 +55,19 @@ def create_app(config: AppConfig) -> Flask:
     app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024
     scopes = ScopeStore()
     tmp_dir(config)
+    manager = jobs_mod.JobManager(config, scopes, worker)
+    # Startup reconciliation runs before any worker can claim work.
+    app.config["RECONCILE_SUMMARY"] = jobs_mod.reconcile(config, manager.library)
+    app.extensions["jobs"] = manager
+    app.extensions["scopes"] = scopes
+    if start_workers:
+        manager.start()
+
+    def active_account() -> str:
+        account = scopes.account_for(request.headers.get("X-Account-Scope", ""))
+        if account is None:
+            raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
+        return account
 
     @app.before_request
     def _assign_request_id() -> None:
@@ -136,6 +150,7 @@ def create_app(config: AppConfig) -> Flask:
                 raise ServiceError(400, "invalid_request", "Invalid account scope request.")
             scopes.invalidate(account_id)
             previews.invalidate_account(config, account_id)
+            manager.invalidate_account(account_id, body["reason"])
         else:
             raise ServiceError(400, "invalid_request", "Invalid account scope request.")
         return jsonify({"contract_version": CONTRACT_VERSION, "action": action, "account_id": account_id})
@@ -165,5 +180,56 @@ def create_app(config: AppConfig) -> Flask:
             raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
         req = previews.validate_request(request.get_json(silent=True))
         return jsonify(previews.create_preview(config, scope_account, req))
+
+    @app.post("/v1/jobs")
+    @require_token
+    def create_job():
+        account = active_account()
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or body.get("contract_version") != CONTRACT_VERSION
+                or not set(body) <= {"contract_version", "preview_id", "course_id"}):
+            raise ServiceError(400, "invalid_request", "Invalid job request.")
+        preview_id, course_id = body.get("preview_id"), body.get("course_id")
+        if not isinstance(preview_id, str) or not preview_id or len(preview_id) > 200:
+            raise ServiceError(400, "invalid_request", "Invalid job request.")
+        if course_id is not None and not isinstance(course_id, str):
+            raise ServiceError(400, "invalid_request", "Invalid job request.")
+        return jsonify(manager.create_job(account, preview_id, course_id)), 202
+
+    @app.get("/v1/jobs/<job_id>")
+    @require_token
+    def get_job(job_id: str):
+        return jsonify(manager.get_status(active_account(), job_id))
+
+    @app.post("/v1/jobs/<job_id>/cancel")
+    @require_token
+    def cancel_job(job_id: str):
+        return jsonify(manager.cancel(active_account(), job_id))
+
+    @app.post("/v1/jobs/<job_id>/retry")
+    @require_token
+    def retry_job(job_id: str):
+        return jsonify(manager.retry(active_account(), job_id)), 202
+
+    @app.get("/v1/videos")
+    @require_token
+    def list_videos():
+        return jsonify({"contract_version": CONTRACT_VERSION, "videos": manager.library.list(active_account())})
+
+    @app.get("/v1/videos/<video_id>")
+    @require_token
+    def get_video(video_id: str):
+        return jsonify(manager.library.get(active_account(), video_id))
+
+    @app.get("/v1/videos/<video_id>/media/<kind>")
+    @require_token
+    def video_media(video_id: str, kind: str):
+        path, mimetype = manager.library.media_file(active_account(), video_id, kind)
+        return send_file(path, mimetype=mimetype, conditional=True)
+
+    @app.delete("/v1/videos/<video_id>")
+    @require_token
+    def delete_video(video_id: str):
+        return jsonify(manager.library.delete(active_account(), video_id))
 
     return app

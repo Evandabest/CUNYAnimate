@@ -45,6 +45,8 @@ class AppConfig:
     preview_retention_seconds: int = 86400
     preview_max_excerpts: int = 5
     preview_excerpt_chars: int = 600
+    job_concurrency: int = 2
+    job_poll_seconds: float = 0.25
 
     def __post_init__(self) -> None:
         if self.host not in LOOPBACK_HOSTS:
@@ -55,10 +57,12 @@ class AppConfig:
             raise ConfigError("port must be an integer between 0 and 65535")
         for name in (
             "max_pdf_bytes", "max_pdf_pages", "chunk_chars", "preview_ttl_seconds",
-            "preview_retention_seconds", "preview_max_excerpts", "preview_excerpt_chars",
+            "preview_retention_seconds", "preview_max_excerpts", "preview_excerpt_chars", "job_concurrency",
         ):
             if not isinstance(getattr(self, name), int) or getattr(self, name) < 1:
                 raise ConfigError(f"{name} must be a positive integer")
+        if not isinstance(self.job_poll_seconds, (int, float)) or self.job_poll_seconds <= 0:
+            raise ConfigError("job_poll_seconds must be a positive number")
         if not self.local_token:
             raise ConfigError("local_token must not be empty")
         object.__setattr__(self, "app_data_dir", Path(self.app_data_dir))
@@ -66,6 +70,11 @@ class AppConfig:
     @property
     def db_path(self) -> Path:
         return self.app_data_dir / "cunyanimate.db"
+
+    @property
+    def media_dir(self) -> Path:
+        """Private media root: videos/ (published), staging/ and work/ (transient)."""
+        return self.app_data_dir / "media"
 
     def __repr__(self) -> str:  # never expose the token
         return (
