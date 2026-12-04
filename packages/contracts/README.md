@@ -22,17 +22,17 @@ Check both validators with `bash scripts/check-ca103.sh` from the repo root, or 
 | Route | Ticket |
 | --- | --- |
 | `GET /v1/health` | CA-103 (implemented) |
-| `POST /v1/documents` | CA-203 (called by CA-302) |
+| `POST /v1/documents` | CA-203 (implemented; called by CA-302) |
 | `POST /v1/previews` | CA-303 |
 | `POST /v1/jobs`, `GET /v1/jobs/{id}`, cancel, retry | CA-403 (UI in CA-401) |
 | `GET/DELETE /v1/videos...` | CA-403 (UI in CA-401) |
-| Account scope activate/invalidate | Contract defined here (`account-scope`), used by CA-402 and CA-302 |
+| `POST /v1/account-scope` (activate/invalidate) | Contract defined here (`account-scope`), minimal service handling added in CA-203, used by CA-402 and CA-302 |
 
 CA-103 also ships `GET /v1/fixture/ping`, a protected fixture route that exists only to prove authentication.
 
 ## Conventions
 
-**Errors.** The Flask service returns `{"error": {"code": "<stable_snake_code>", "message": "<safe text>", "request_id": "<request ID>"}}`. The schema allows an optional top-level `contract_version` and an optional `error.request_id`. Flask includes the request ID in the response body and the `X-Request-ID` header. Current error codes include `unauthorized`, `not_found`, `method_not_allowed`, and `internal_error`. Error messages exclude course content and paths.
+**Errors.** The Flask service returns `{"error": {"code": "<stable_snake_code>", "message": "<safe text>", "request_id": "<request ID>"}}`. The schema allows an optional top-level `contract_version` and an optional `error.request_id`. Flask includes the request ID in the response body and the `X-Request-ID` header. Current error codes include `unauthorized`, `not_found`, `method_not_allowed`, `internal_error`, `invalid_request`, `account_scope_inactive`, `account_scope_mismatch`, `revision_conflict`, `pdf_malformed`, `pdf_encrypted`, `pdf_image_only`, `pdf_too_large` (bytes) and `pdf_too_many_pages`. Error messages exclude course content and paths.
 
 **Authentication.** Protected calls send `Authorization: Bearer <local token>`. Electron main supplies the per-launch token to the service through a private bootstrap channel (CA-301/CA-401); the renderer never sees it.
 
@@ -45,6 +45,12 @@ CA-103 also ships `GET /v1/fixture/ping`, a protected fixture route that exists 
 **Worker artifacts.** The worker writes into a per-job workspace and reports a `worker-output` manifest: `job_id`, then relative POSIX paths (no leading `/`, no `..`) for the `video` (`.mp4`), `captions` (`.vtt` or `.srt`) and `source_metadata` (`.json`), plus durations in seconds. The service validates and moves staged files into the private media directory; paths are never trusted as absolute.
 
 **Job states.** `queued` then `running` then one of `completed`, `failed` or `canceled`. A retry creates a new attempt (`attempt` increments) starting again at `queued`. `stage` is separate: `planning`, `synthesis`, `rendering`, `validation`, or `null` when no stage applies (for example `queued` or `completed`). `failed` requires an `error` in the `service-error` shape.
+
+**Document ingestion (`POST /v1/documents`, CA-203).** Bearer token required, plus an active account scope. The request is `multipart/form-data` with a `metadata` field (a `source-metadata` JSON object) and a `file` part (the PDF). The caller sends the scope token in the `X-Account-Scope` header; `metadata.account_id` must belong to that scope. The 200 response is `{contract_version, course_id, document_id, source_revision, content_hash, outcome, page_count, chunk_count}`, where `outcome` is `indexed`, `updated` or `unchanged` and `content_hash` is the SHA-256 of the PDF bytes. Identical bytes for the active revision return `unchanged` (the stored `source_revision` is returned) and add no chunks. Reusing a `source_revision` that is already active with different bytes returns `409 revision_conflict`. Failures: `400 invalid_request`, `403 account_scope_inactive` or `account_scope_mismatch`, `413 pdf_too_large` or `pdf_too_many_pages`, `422 pdf_malformed`, `pdf_encrypted` or `pdf_image_only`.
+
+**Page numbers.** `page` is the 1-based position of the page in the PDF (first page is 1), not the printed page label. Chunks never span pages.
+
+**Account scope endpoint.** `POST /v1/account-scope` (bearer token) takes an `account-scope` body. `activate` stores `scope_token` in memory for that account; `invalidate` drops it, after which calls carrying that token return `403 account_scope_inactive`. Scopes are not persisted, so they must be re-sent after a service restart.
 
 ## Pending review
 

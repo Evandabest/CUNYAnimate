@@ -6,7 +6,7 @@
     "node": "24.x",
     "npm": "11.x"
   },
-  "workspaces": ["apps/desktop"],
+  "workspaces": ["apps/desktop", "packages/brightspace"],
   "scripts": {
     "dev": "npm run dev --workspace @cunyanimate/desktop",
     "build": "npm run build --workspace @cunyanimate/desktop",

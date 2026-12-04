@@ -1,0 +1,35 @@
+{
+  "result": {
+    "status": "ok",
+    "storyboard": {
+      "schema_version": "1.0.0",
+      "learning_objective": "Trace how push and pop change the top of a stack.",
+      "worked_example": {
+        "problem": "Start with an empty stack. Push A, then pop once. What is left?",
+        "solution": "Push places A on top. Pop removes A and leaves the stack empty."
+      },
+      "scenes": [
+        {
+          "id": "push",
+          "type": "worked_example",
+          "narration": [{"id": "push-a", "text": "Starting with an empty stack, push A onto the top."}],
+          "visuals": [
+            {"type": "labeled_diagram", "narration_cue_id": "push-a", "title": "Stack", "labels": ["Top"]},
+            {"type": "state_transition", "narration_cue_id": "push-a", "before": "Empty", "action": "Push A", "after": "A"}
+          ],
+          "citation_ids": ["fixture-source"]
+        },
+        {
+          "id": "pop",
+          "type": "worked_example",
+          "narration": [{"id": "pop-a", "text": "Pop removes A from the top, leaving the stack empty again."}],
+          "visuals": [
+            {"type": "state_transition", "narration_cue_id": "pop-a", "before": "A", "action": "Pop", "after": "Empty"},
+            {"type": "worked_step", "narration_cue_id": "pop-a", "title": "Pop once", "expression": "[A] → []", "step_number": 2}
+          ],
+          "citation_ids": ["fixture-source"]
+        }
+      ]
+    }
+  }
+}

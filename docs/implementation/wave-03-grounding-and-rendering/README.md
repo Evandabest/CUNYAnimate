@@ -2,7 +2,7 @@
 
 [Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
 
-Start from the verified integration commit for [Wave 2](../wave-02-core-components/README.md). The four tickets below can run in parallel.
+The verified Wave 02 implementation is at `551e74d0859460a38b87baa6547801315089d375`. Use that commit as the common implementation base for the four tickets below, which can run in parallel. [Wave 02 verification](../wave-02-core-components/SMOKE_TEST.md)
 
 ## Tickets
 
@@ -15,7 +15,7 @@ Start from the verified integration commit for [Wave 2](../wave-02-core-componen
 
 ## Execution sequence
 
-1. Use the Wave 02 client contracts, synthetic PDFs, and validated storyboard fixture. Agree on which synthetic question and expected PDF page will serve as the combined smoke case.
+1. Use the synthetic stack lesson for the combined smoke case. Put the [approved stack excerpt](../../../services/generation/ca204/fixtures/approved_evidence.json) on physical PDF page 3 and ask “How do push and pop change a stack?” Expect the preview and validated storyboard to cite page 3 of the active revision.
 2. In parallel, connect the desktop browsing bridge, build the PDF sync adapter, implement the preview route, and integrate Microsoft TTS and Agent Video Toolkit using the fixed storyboard. Use stub consumers or producers at any boundary another ticket is implementing in this wave.
 3. On the merged build, use the development harness to sync the fixture or a permitted lecture, request a preview, and validate a storyboard against those passages. Force a revision change and verify the preview can no longer approve the old evidence.
 4. Start with the fixed script, finish synthesizing or loading fixture audio, then render with the measured timeline. Record the MP4, visual and caption sync checks, source manifest, and runtime baseline before handing off.
