@@ -59,6 +59,11 @@ button:disabled, button[aria-disabled='true'] { background: #e6ebf3; color: var(
 .feedback, .submission:not(:empty) { margin-top: 1rem; }
 .submission:not(:empty) { padding: 0.85rem; border: 1px solid #a3cfbe; border-radius: 0.5rem; background: #edf8f3; overflow-wrap: anywhere; }
 .submission p { margin: 0.3rem 0 0; }
+.source-preview { margin-top: 1.5rem; }
+.source-preview h3 { margin: 0 0 0.75rem; }
+.source-preview ol { margin: 0 0 1rem; padding-inline-start: 1.4rem; }
+.source-preview li + li { margin-top: 0.9rem; }
+.source-preview blockquote { margin: 0.35rem 0; padding-inline-start: 0.75rem; border-inline-start: 3px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 700px) {
