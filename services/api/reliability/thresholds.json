@@ -1,0 +1,45 @@
+{
+  "source": "docs/implementation/wave-05-release-candidate/CA-504-BENCHMARK.md, section 'Provisional targets'",
+  "definitions": {
+    "completion_rate": "successful logical submissions / all submitted lessons (cold_start and subsequent rows). Interrupted rows are reported under recovery and are not in this denominator.",
+    "latency": "Request-to-playable seconds over successful submissions, including time across retries. Nearest-rank percentiles."
+  },
+  "min_samples": {
+    "p50": 5,
+    "p95": 20,
+    "note": "Team choice, not from Wave 05. Nearest-rank p95 equals the maximum below 20 samples, so below the minimum the raw values are reported instead."
+  },
+  "checks": [
+    {
+      "id": "completion_all_repeat",
+      "metric": "completion_rate",
+      "op": ">=",
+      "value": 1.0,
+      "min_n": 4,
+      "source": "'Completion and quality': require all four repeated submissions to complete"
+    },
+    {
+      "id": "playable_p95_seconds",
+      "metric": "latency_p95_seconds",
+      "op": "<=",
+      "value": 35,
+      "source": "'Local performance': planner-to-playable p95 at or below 35 s. The installed end-to-end target is still pending a wired installer."
+    },
+    {
+      "id": "interruption_recovery_rate",
+      "metric": "recovery_rate",
+      "op": ">=",
+      "value": 1.0,
+      "min_n": 1,
+      "source": "No numeric Wave 05 target. Derived from CA-503-RESULTS.md recovery section: every interrupted job shows job_interrupted, leaves no partial media and allows a fresh attempt."
+    },
+    {
+      "id": "captions_and_sources_on_completed",
+      "metric": "captions_sources_rate",
+      "op": ">=",
+      "value": 1.0,
+      "min_n": 1,
+      "source": "'Completion and quality': zero unapproved citations; captions and source metadata must load on every completed run (CA-603 step 3)."
+    }
+  ]
+}

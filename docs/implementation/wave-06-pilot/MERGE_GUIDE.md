@@ -11,7 +11,7 @@ Use the source checkpoint in the [Wave 05 handoff](README.md#wave-05-handoff) fo
 | [CA-601 Student use](CA-601.md) | Confirm the report records the number of participants who attempted and completed each step, usability findings, and candidate identity. Check that the shared summary contains no student identifiers or course excerpts. |
 | [CA-602 Live access and data handling](CA-602.md) | Confirm the report identifies the scenarios actually exercised, the result of each, and any outstanding permission or privacy blocker. Verify that live and simulated results are labeled. |
 | [CA-603 Candidate reliability](CA-603.md) | Check the run count, environment, completion rate, failure stages, and request-to-playable timing. Compare results with the Wave 05 thresholds using the recorded denominator and configuration. |
-| [CA-604 Lesson quality and cost](CA-604.md) | Check that the quality review covers citation support, technical correctness, caption timing, and visual usefulness. Confirm that the cost per completed video accounts for failed and retried jobs and applies to the recorded configuration. |
+| [CA-604 Lesson quality](CA-604.md) | Check that the quality review covers citation support, technical correctness, caption timing, and visual usefulness. The hackathon-provided API key waives paid-cost measurement for this run. |
 
 ## Watch for
 
