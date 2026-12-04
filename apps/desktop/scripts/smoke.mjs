@@ -4,17 +4,28 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electron from 'electron';
 
-const scenarios = ['ready', 'empty', 'course-error', 'document-error', 'slow-documents', 'expired', 'denied', 'unavailable', 'submit-error'];
-for (const scenario of scenarios) {
+const brightspace = process.argv.includes('--brightspace');
+const scenarios = [
+  'ready', 'empty', 'course-error', 'document-error', 'slow-documents',
+  'expired', 'denied', 'unavailable', 'submit-error',
+];
+const runs = brightspace
+  ? [{ name: 'Brightspace', args: ['--brightspace-smoke'] }]
+  : scenarios.map((scenario) => ({
+      name: `Desktop workspace (${scenario})`,
+      args: ['--smoke', `--workspace-fixture=${scenario}`],
+    }));
+
+for (const { name, args } of runs) {
   const profile = await mkdtemp(join(tmpdir(), 'cunyanimate-smoke-'));
   try {
-    const result = spawnSync(electron, ['.', '--smoke', `--workspace-fixture=${scenario}`], {
+    const result = spawnSync(electron, ['.', ...args], {
       env: { ...process.env, CUNYANIMATE_SMOKE_PROFILE: profile },
       stdio: 'inherit',
-      timeout: 30_000,
+      timeout: brightspace ? 10 * 60_000 : 30_000,
     });
     if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Desktop smoke scenario ${scenario} failed.`);
+    if (result.status !== 0) throw new Error(`${name} smoke check failed.`);
   } finally {
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

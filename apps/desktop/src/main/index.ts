@@ -2,12 +2,14 @@ import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { workspaceChannels } from '../shared/desktop';
+import { runBrightspaceSmoke } from './brightspace-smoke';
 import { checkFixtureScreen, recordQuestionSubmissions } from './smoke';
 import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
 
 const appOrigin = 'cunyanimate://desktop';
 const appUrl = `${appOrigin}/index.html`;
 const smoke = process.argv.includes('--smoke');
+const brightspaceSmoke = process.argv.includes('--brightspace-smoke');
 let mainWindow: BrowserWindow | null = null;
 const rendererFiles = new Map(
   ['index.html', 'index.js', 'index.css'].map((file) => [
@@ -25,7 +27,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'cunyanimate', privileges: { standard: true, secure: true } },
 ]);
 
-if (smoke && process.env.CUNYANIMATE_SMOKE_PROFILE) {
+if ((smoke || brightspaceSmoke) && process.env.CUNYANIMATE_SMOKE_PROFILE) {
   app.setPath('userData', process.env.CUNYANIMATE_SMOKE_PROFILE);
 }
 
@@ -67,6 +69,15 @@ async function openDesktop(): Promise<void> {
 }
 
 void app.whenReady().then(async () => {
+  if (brightspaceSmoke) {
+    if (!process.env.CUNYANIMATE_SMOKE_PROFILE) {
+      console.error('Use the smoke:brightspace script to launch with a temporary profile.');
+      app.exit(1);
+      return;
+    }
+    await runBrightspaceSmoke();
+    return;
+  }
   protocol.handle('cunyanimate', (request) => {
     const file = rendererFiles.get(request.url);
     return request.method === 'GET' && file
@@ -100,5 +111,5 @@ void app.whenReady().then(async () => {
 }).catch(fail);
 
 app.on('window-all-closed', () => {
-  if (smoke || process.platform !== 'darwin') app.quit();
+  if (!brightspaceSmoke && (smoke || process.platform !== 'darwin')) app.quit();
 });
