@@ -23,7 +23,7 @@ Check both validators with `bash scripts/check-ca103.sh` from the repo root, or 
 | --- | --- |
 | `GET /v1/health` | CA-103 (implemented) |
 | `POST /v1/documents` | CA-203 (implemented; called by CA-302) |
-| `POST /v1/previews` | CA-303 |
+| `POST /v1/previews` | CA-303 (implemented) |
 | `POST /v1/jobs`, `GET /v1/jobs/{id}`, cancel, retry | CA-403 (UI in CA-401) |
 | `GET/DELETE /v1/videos...` | CA-403 (UI in CA-401) |
 | `POST /v1/account-scope` (activate/invalidate) | Contract defined here (`account-scope`), minimal service handling added in CA-203, used by CA-402 and CA-302 |
@@ -32,7 +32,7 @@ CA-103 also ships `GET /v1/fixture/ping`, a protected fixture route that exists 
 
 ## Conventions
 
-**Errors.** The Flask service returns `{"error": {"code": "<stable_snake_code>", "message": "<safe text>", "request_id": "<request ID>"}}`. The schema allows an optional top-level `contract_version` and an optional `error.request_id`. Flask includes the request ID in the response body and the `X-Request-ID` header. Current error codes include `unauthorized`, `not_found`, `method_not_allowed`, `internal_error`, `invalid_request`, `account_scope_inactive`, `account_scope_mismatch`, `revision_conflict`, `pdf_malformed`, `pdf_encrypted`, `pdf_image_only`, `pdf_too_large` (bytes) and `pdf_too_many_pages`. Error messages exclude course content and paths.
+**Errors.** The Flask service returns `{"error": {"code": "<stable_snake_code>", "message": "<safe text>", "request_id": "<request ID>"}}`. The schema allows an optional top-level `contract_version` and an optional `error.request_id`. Flask includes the request ID in the response body and the `X-Request-ID` header. Current error codes include `unauthorized`, `not_found`, `method_not_allowed`, `internal_error`, `invalid_request`, `account_scope_inactive`, `account_scope_mismatch`, `revision_conflict`, `pdf_malformed`, `pdf_encrypted`, `pdf_image_only`, `pdf_too_large` (bytes), `pdf_too_many_pages`, `insufficient_evidence`, `preview_refresh_required` and `preview_not_found`. Error messages exclude course content and paths.
 
 **Authentication.** Protected calls send `Authorization: Bearer <local token>`. Electron main supplies the per-launch token to the service through a private bootstrap channel (CA-301/CA-401); the renderer never sees it.
 
@@ -47,6 +47,8 @@ CA-103 also ships `GET /v1/fixture/ping`, a protected fixture route that exists 
 **Job states.** `queued` then `running` then one of `completed`, `failed` or `canceled`. A retry creates a new attempt (`attempt` increments) starting again at `queued`. `stage` is separate: `planning`, `synthesis`, `rendering`, `validation`, or `null` when no stage applies (for example `queued` or `completed`). `failed` requires an `error` in the `service-error` shape.
 
 **Document ingestion (`POST /v1/documents`, CA-203).** Bearer token required, plus an active account scope. The request is `multipart/form-data` with a `metadata` field (a `source-metadata` JSON object) and a `file` part (the PDF). The caller sends the scope token in the `X-Account-Scope` header; `metadata.account_id` must belong to that scope. The 200 response is `{contract_version, course_id, document_id, source_revision, content_hash, outcome, page_count, chunk_count}`, where `outcome` is `indexed`, `updated` or `unchanged` and `content_hash` is the SHA-256 of the PDF bytes. Identical bytes for the active revision return `unchanged` (the stored `source_revision` is returned) and add no chunks. Reusing a `source_revision` that is already active with different bytes returns `409 revision_conflict`. Failures: `400 invalid_request`, `403 account_scope_inactive` or `account_scope_mismatch`, `413 pdf_too_large` or `pdf_too_many_pages`, `422 pdf_malformed`, `pdf_encrypted` or `pdf_image_only`.
+
+**Source previews (`POST /v1/previews`, CA-303).** Bearer token plus `X-Account-Scope`; the account comes from the scope, never the body. The JSON body is `{contract_version, course_id, question, document_id?}` (no other fields; `question` is 1 to 500 characters and must contain a searchable word). The 200 response is a `preview` (at most 5 excerpts, each at most 600 characters, ranked best first, active revisions only). `expires_at` follows the configurable `preview_ttl_seconds` (default 1800). Expired rows are kept for `preview_retention_seconds` (default 86400) and purged on later preview creation. `422 insufficient_evidence` means no passage matched (nothing is stored). `400 invalid_request` covers bad bodies. Service-side, `previews.resolve_preview(config, account_id, preview_id)` is the CA-403 boundary: it returns an `approved-evidence` body for exactly the displayed excerpts, or `409 preview_refresh_required` (expired, scope invalidated, or a source revision changed) or `404 preview_not_found` (unknown ID or another account's preview, indistinguishable). There is no HTTP route for the resolver.
 
 **Page numbers.** `page` is the 1-based position of the page in the PDF (first page is 1), not the printed page label. Chunks never span pages.
 
