@@ -1,9 +1,10 @@
 import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { GET_STATUS, type DesktopApi } from '../shared/desktop';
-import { checkFixtureScreen } from './smoke';
+import { workspaceChannels } from '../shared/desktop';
 import { runBrightspaceSmoke } from './brightspace-smoke';
+import { checkFixtureScreen, recordQuestionSubmissions } from './smoke';
+import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
 
 const appOrigin = 'cunyanimate://desktop';
 const appUrl = `${appOrigin}/index.html`;
@@ -17,11 +18,10 @@ const rendererFiles = new Map(
   ]),
 );
 
-const fixture: DesktopApi = {
-  async getStatus() {
-    return { status: 'ready', course: { id: 'cs-intro', title: 'Introduction to Computer Science' } };
-  },
-};
+const scenario = workspaceScenario();
+const fixture = createFixtureWorkspace(scenario);
+const recorded = smoke ? recordQuestionSubmissions(fixture) : undefined;
+const workspace = recorded?.adapter ?? fixture;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'cunyanimate', privileges: { standard: true, secure: true } },
@@ -38,8 +38,8 @@ function fail(error: unknown): void {
 
 async function openDesktop(): Promise<void> {
   const window = new BrowserWindow({
-    width: 920,
-    height: 640,
+    width: 1050,
+    height: 720,
     minWidth: 420,
     minHeight: 420,
     show: false,
@@ -59,9 +59,9 @@ async function openDesktop(): Promise<void> {
   window.webContents.on('render-process-gone', (_event, details) => fail(details));
 
   await window.loadURL(appUrl);
-  if (smoke) {
-    await checkFixtureScreen(window.webContents);
-    console.log('Desktop smoke passed: fixture rendered and renderer isolation verified.');
+  if (recorded) {
+    await checkFixtureScreen(window.webContents, scenario, recorded.requests);
+    console.log(`Desktop workspace smoke passed: ${scenario}`);
     window.close();
   } else {
     window.show();
@@ -87,13 +87,22 @@ void app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
-  ipcMain.handle(GET_STATUS, (event) => {
-    const sender = event.senderFrame;
-    if (!sender || sender !== event.sender.mainFrame || sender.url !== appUrl) {
-      throw new Error('Unrecognized desktop renderer.');
-    }
-    return fixture.getStatus();
-  });
+  function handle<Args extends unknown[]>(channel: string, action: (...args: Args) => unknown) {
+    ipcMain.handle(channel, (event, ...args: Args) => {
+      const sender = event.senderFrame;
+      if (event.sender !== mainWindow?.webContents || !sender || sender !== event.sender.mainFrame || sender.url !== appUrl) {
+        throw new Error('Unrecognized desktop renderer.');
+      }
+      return action(...args);
+    });
+  }
+
+  handle(workspaceChannels.getConnectionState, workspace.getConnectionState);
+  handle(workspaceChannels.connect, workspace.connect);
+  handle(workspaceChannels.disconnect, workspace.disconnect);
+  handle(workspaceChannels.listCourses, workspace.listCourses);
+  handle(workspaceChannels.listDocuments, workspace.listDocuments);
+  handle(workspaceChannels.submitQuestion, workspace.submitQuestion);
 
   app.on('activate', () => {
     if (!mainWindow) void openDesktop().catch(fail);
