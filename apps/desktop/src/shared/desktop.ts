@@ -55,7 +55,38 @@ export interface CourseWorkspaceAdapter {
 
 export const QUESTION_MAX_LENGTH = 500;
 export const FIXTURE_RENDERER_ARGUMENT = '--cunyanimate-fixture-renderer';
-export type DesktopApi = CourseWorkspaceAdapter & { mode: 'fixture' | 'brightspace' };
+
+export interface SourceExcerpt {
+  documentId: string;
+  sourceRevision: string;
+  title: string;
+  page: number;
+  text: string;
+  hasSourceLink: boolean;
+}
+
+export interface SourcePreview {
+  previewId: string;
+  question: string;
+  expiresAt: string;
+  excerpts: SourceExcerpt[];
+}
+
+export interface SourceReviewAdapter {
+  requestPreview(request: CourseQuestion): Promise<WorkspaceResult<SourcePreview>>;
+  discardPreview(previewId: string): Promise<WorkspaceResult<null>>;
+  approvePreview(previewId: string): Promise<WorkspaceResult<{ previewId: string }>>;
+  openPreviewSource(previewId: string, documentId: string): Promise<WorkspaceResult<null>>;
+}
+
+export type DesktopApi = CourseWorkspaceAdapter & SourceReviewAdapter & { mode: 'fixture' | 'brightspace' };
+
+export const sourceReviewChannels = {
+  requestPreview: 'workspace:request-preview',
+  discardPreview: 'workspace:discard-preview',
+  approvePreview: 'workspace:approve-preview',
+  openPreviewSource: 'workspace:open-preview-source',
+} satisfies Record<keyof SourceReviewAdapter, string>;
 
 export const workspaceChannels = {
   getConnectionState: 'workspace:get-connection-state',
