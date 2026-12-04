@@ -15,7 +15,8 @@
           "narration": [{"id": "push-a", "text": "Starting with an empty stack, push A onto the top."}],
           "visuals": [
             {"type": "labeled_diagram", "narration_cue_id": "push-a", "title": "Stack", "labels": ["Top"]},
-            {"type": "state_transition", "narration_cue_id": "push-a", "before": "Empty", "action": "Push A", "after": "A"}
+            {"type": "state_transition", "narration_cue_id": "push-a", "before": "Empty", "action": "Push A", "after": "A"},
+            {"type": "worked_step", "narration_cue_id": "push-a", "title": "Push A", "expression": "[] → [A]", "step_number": 1}
           ],
           "citation_ids": ["fixture-source"]
         },

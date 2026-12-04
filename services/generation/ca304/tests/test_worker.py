@@ -136,7 +136,8 @@ def revise(storyboard):
     scene = payload["scenes"][0]
     scene["narration"] = [{"id": "start", "text": "Start"}, {"id": "push", "text": "Push A"}]
     scene["visuals"][0]["narration_cue_id"] = "start"
-    scene["visuals"][1]["narration_cue_id"] = "push"
+    for visual in scene["visuals"][1:]:
+        visual["narration_cue_id"] = "push"
     result = validate_and_freeze({"result": {"status": "ok", "storyboard": payload}}, storyboard["sources"], OutputBudget())
     return result.to_dict()
 

@@ -33,7 +33,7 @@ if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; 
     --deselect services/generation/ca304/tests/test_worker.py::test_invalid_staged_media_is_removed
   )
 fi
-"$VENV/bin/python" -m pytest -q services/generation "${deselect[@]}"
+"$VENV/bin/python" -m pytest -q services/generation ${deselect[@]+"${deselect[@]}"}
 
 echo "== packages/contracts"
 cd "$ROOT/packages/contracts"

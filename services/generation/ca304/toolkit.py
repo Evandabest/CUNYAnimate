@@ -19,6 +19,10 @@ def stop_process_group(process):
     except ProcessLookupError:
         process.wait()
         return
+    except PermissionError:
+        # macOS reports EPERM when the group holds only exiting processes or a
+        # sandbox denies the signal. Fall through to reap the leader.
+        pass
     deadline = monotonic() + 0.5
     while monotonic() < deadline:
         process.poll()
@@ -33,7 +37,7 @@ def stop_process_group(process):
     else:
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
     process.wait()
 
