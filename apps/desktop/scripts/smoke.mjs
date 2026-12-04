@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electron from 'electron';
 
+const brightspace = process.argv.includes('--brightspace');
 const profile = await mkdtemp(join(tmpdir(), 'cunyanimate-smoke-'));
 try {
-  const result = spawnSync(electron, ['.', '--smoke'], {
+  const result = spawnSync(electron, ['.', brightspace ? '--brightspace-smoke' : '--smoke'], {
     env: { ...process.env, CUNYANIMATE_SMOKE_PROFILE: profile },
     stdio: 'inherit',
-    timeout: 30_000,
+    timeout: brightspace ? 10 * 60_000 : 30_000,
   });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
