@@ -30,7 +30,7 @@ def summarize(attempts, cost_evidence=None):
             latency.append(success["submission_seconds"])
 
     missing_cost = []
-    spend = Decimal(0)
+    openai_spend = speech_spend = failed_spend = retry_spend = Decimal(0)
     estimated = False
     free_speech_used = False
     cost_evidence = cost_evidence if cost_evidence is not None else {}
@@ -48,14 +48,21 @@ def summarize(attempts, cost_evidence=None):
         entry = cost_evidence[row["id"]]
         if entry["kind"] not in ("billed", "estimate") or not entry["basis"].strip():
             raise ValueError("Each cost needs a billed/estimate label and an evidence description.")
-        for provider in ("openai_usd", "speech_usd"):
-            amount = Decimal(str(entry.get(provider, 0) if provider == "speech_usd" and not speech_billable
-                                 else entry[provider]))
+        openai_cost = Decimal(str(entry["openai_usd"]))
+        speech_cost = Decimal(str(entry["speech_usd"] if speech_billable else entry.get("speech_usd", 0)))
+        for amount in (openai_cost, speech_cost):
             if not amount.is_finite() or amount < 0:
                 raise ValueError("Provider costs must be finite, nonnegative USD amounts.")
-            spend += amount
+        openai_spend += openai_cost
+        speech_spend += speech_cost
+        attempt_spend = openai_cost + speech_cost
+        if row["status"] == "failed":
+            failed_spend += attempt_spend
+        if row["attempt"] > 1:
+            retry_spend += attempt_spend
         estimated |= entry["kind"] == "estimate"
 
+    spend = openai_spend + speech_spend
     return {
         "submissions": submissions,
         "completed": completed,
@@ -72,6 +79,10 @@ def summarize(attempts, cost_evidence=None):
             "billed" if cost_evidence else "free_speech" if free_speech_used else "no_provider_calls"
         ),
         "spend_usd": None if missing_cost else str(spend),
+        "openai_spend_usd": None if missing_cost else str(openai_spend),
+        "speech_spend_usd": None if missing_cost else str(speech_spend),
+        "failed_attempt_spend_usd": None if missing_cost else str(failed_spend),
+        "retry_attempt_spend_usd": None if missing_cost else str(retry_spend),
         "cost_per_completed_video_usd": str(spend / completed) if completed and not missing_cost else None,
         "attempts_missing_cost": missing_cost,
     }
