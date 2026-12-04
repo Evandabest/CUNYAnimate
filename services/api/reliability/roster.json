@@ -1,0 +1,17 @@
+{
+  "roster_version": 1,
+  "questions": {
+    "stack-p3": {"description": "Stack push and pop, source page 3 of synthetic-stack-notes style lecture (the page-3 stack lesson).", "expected_source": {"document_id": "stack-lecture", "page": 3}},
+    "rect-p2": {"description": "Rectangle area, benchmark reference lesson, source page 2.", "expected_source": {"document_id": "rectangle-notes", "page": 2}}
+  },
+  "trials": [
+    {"id": "cold-stack", "trial_type": "cold_start", "question_id": "stack-p3", "repeats": 2},
+    {"id": "cold-rect", "trial_type": "cold_start", "question_id": "rect-p2", "repeats": 2},
+    {"id": "repeat-stack", "trial_type": "subsequent", "question_id": "stack-p3", "repeats": 4},
+    {"id": "repeat-rect", "trial_type": "subsequent", "question_id": "rect-p2", "repeats": 2},
+    {"id": "intr-stack-synth", "trial_type": "interrupted", "question_id": "stack-p3", "interrupt_stage": "synthesis", "repeats": 1},
+    {"id": "intr-rect-synth", "trial_type": "interrupted", "question_id": "rect-p2", "interrupt_stage": "synthesis", "repeats": 1},
+    {"id": "intr-stack-render", "trial_type": "interrupted", "question_id": "stack-p3", "interrupt_stage": "rendering", "repeats": 1},
+    {"id": "intr-rect-render", "trial_type": "interrupted", "question_id": "rect-p2", "interrupt_stage": "rendering", "repeats": 1}
+  ]
+}
