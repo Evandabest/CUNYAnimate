@@ -113,6 +113,26 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   const [courses, setCourses] = useState<LoadState<Course>>({ status: 'loading' });
   const [selectedCourse, setSelectedCourse] = useState<Course>();
   const [attempt, setAttempt] = useState(0);
+  const [clearingCache, setClearingCache] = useState(false);
+  const [cacheStatus, setCacheStatus] = useState<{ message: string; error?: true }>();
+
+  async function clearCache() {
+    setClearingCache(true);
+    setCacheStatus(undefined);
+    try {
+      const result = await desktop.clearCachedMaterials();
+      if (result.ok) {
+        setSelectedCourse(undefined);
+        setAttempt(value => value + 1);
+        setCacheStatus({ message: 'Cached course materials cleared.' });
+      } else if (result.error.code === 'session_expired') reconnect();
+      else setCacheStatus({ message: result.error.message, error: true });
+    } catch {
+      setCacheStatus({ message: 'Could not clear cached course materials. Try again.', error: true });
+    } finally {
+      setClearingCache(false);
+    }
+  }
   useEffect(() => {
     let current = true;
     void desktop.listCourses().then((result) => {
@@ -154,6 +174,14 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
           setCourses({ status: 'loading' });
           setAttempt(attempt + 1);
         }}>Refresh courses</button>}
+        {desktop.mode === 'brightspace' && (
+          <>
+            <button className="secondary" disabled={clearingCache} onClick={() => void clearCache()}>
+              {clearingCache ? 'Clearing cached materials…' : 'Clear cached materials'}
+            </button>
+            {cacheStatus && <p role={cacheStatus.error ? 'alert' : 'status'}>{cacheStatus.message}</p>}
+          </>
+        )}
       </section>
       {selectedCourse ? (
         <QuestionForm key={selectedCourse.courseId} desktop={desktop} reconnect={reconnect} course={selectedCourse} />

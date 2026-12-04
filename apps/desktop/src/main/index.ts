@@ -104,15 +104,32 @@ void app.whenReady().then(async () => {
     lpVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LP_VERSION,
     leVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LE_VERSION,
   });
-  const workspace = client ? createBrightspaceWorkspace(client) : recorded?.adapter ?? fixture!;
   const token = process.env.CUNYANIMATE_LOCAL_TOKEN;
-  const localApi = client && !browsingFixture && token
-    ? createLocalIngestionClient(process.env.CUNYANIMATE_LOCAL_ORIGIN ?? 'http://127.0.0.1:8750', token)
-    : undefined;
+  const service = client && !browsingFixture && token ? createLocalIngestionClient(
+    process.env.CUNYANIMATE_LOCAL_ORIGIN ?? `http://127.0.0.1:${process.env.CUNYANIMATE_PORT ?? '8750'}`, token,
+  ) : undefined;
+  const liveWorkspace = client ? createBrightspaceWorkspace(client, service) : undefined;
+  const workspace = recorded?.adapter ?? fixture ?? liveWorkspace!;
   const review = createSourceReview(workspace, {
-    client, localApi, fixture: useFixture ? scenario : undefined,
+    origin: client?.origin, localApi: service, sources: liveWorkspace?.sources,
+    fixture: useFixture ? scenario : undefined,
     openSource: useFixture ? async () => {} : (url) => shell.openExternal(url),
   });
+  if (liveWorkspace && service) {
+    let shutdown: 'running' | 'revoking' | 'revoked' = 'running';
+    app.on('before-quit', event => {
+      if (shutdown === 'revoked') return;
+      event.preventDefault();
+      if (shutdown === 'revoking') return;
+      shutdown = 'revoking';
+      void liveWorkspace.sources.retire('shutdown').catch(() => {
+        console.error('Could not revoke the local account scope during shutdown.');
+      }).finally(() => {
+        shutdown = 'revoked';
+        app.quit();
+      });
+    });
+  }
   registerWorkspaceHandlers(workspace, review, (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;

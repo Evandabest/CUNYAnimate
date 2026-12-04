@@ -6,7 +6,8 @@ const defaultMaxPdfBytes = 25 * 1024 * 1024;
 type BrightspaceDownload = Pick<BrightspaceClient<unknown>, 'getSessionSignal' | 'downloadDocument'>;
 type Download = Awaited<ReturnType<BrightspaceDownload['downloadDocument']>>;
 type SourceMetadata = Download['metadata'];
-type ActiveAccount = { accountId: string; scopeToken: string };
+export type ActiveAccount = { accountId: string; scopeToken: string };
+export type ScopeInvalidation = 'sign_out' | 'session_expired' | 'account_switch' | 'shutdown';
 
 type IngestionResult = {
   contract_version: typeof contractVersion;
@@ -67,6 +68,7 @@ function ingestionFailure(error: unknown): DocumentSyncResult {
     case 'pdf_image_only':
       return rejected(code, 'choose_another_pdf', 'Select an unlocked PDF with readable text.');
     case 'revision_conflict':
+    case 'source_cache_changed':
     case 'invalid_request':
       return rejected(code, 'refresh_materials', 'Refresh Brightspace materials and sync the current PDF.');
     default:
@@ -187,6 +189,22 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
       await post('/v1/account-scope', JSON.stringify({
         contract_version: contractVersion, action: 'activate', account_id: account.accountId, scope_token: account.scopeToken,
       }), { 'Content-Type': 'application/json' }, signal);
+    },
+    async invalidateScope(accountId: string, reason: ScopeInvalidation): Promise<void> {
+      await post('/v1/account-scope', JSON.stringify({
+        contract_version: contractVersion, action: 'invalidate', account_id: accountId, reason,
+      }), { 'Content-Type': 'application/json' }, AbortSignal.timeout(5_000));
+    },
+    async clearSourceCache(account: ActiveAccount, signal: AbortSignal): Promise<void> {
+      await post('/v1/source-cache', JSON.stringify({
+        contract_version: contractVersion, action: 'clear',
+      }), { 'Content-Type': 'application/json', 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    async markSourceUnavailable(account: ActiveAccount, courseId: string, documentId: string | undefined, signal: AbortSignal): Promise<void> {
+      await post('/v1/source-cache', JSON.stringify({
+        contract_version: contractVersion, action: 'unavailable', course_id: courseId,
+        ...(documentId !== undefined && { document_id: documentId }),
+      }), { 'Content-Type': 'application/json', 'X-Account-Scope': account.scopeToken }, signal);
     },
     async ingest(account: ActiveAccount, pdf: Download, signal: AbortSignal): Promise<IngestionResult> {
       signal.throwIfAborted();

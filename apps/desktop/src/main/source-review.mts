@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { BrightspaceError, type BrightspaceClient } from '@cunyanimate/brightspace';
-import { createLocalIngestionClient, LocalIngestionError, syncDocument } from './document-sync.mts';
+import { BrightspaceError } from '@cunyanimate/brightspace';
+import { LocalIngestionError, type createLocalIngestionClient } from './document-sync.mts';
+import type { createSourceSession } from './source-session.mts';
 import { workspaceFailure, type CourseDocument, type CourseQuestion, type CourseWorkspaceAdapter, type SourcePreview, type SourceReviewAdapter } from '../shared/desktop.ts';
 
-type PreviewClient = Pick<BrightspaceClient<unknown>, 'origin' | 'getSessionSignal' | 'downloadDocument'>;
 type LocalApi = ReturnType<typeof createLocalIngestionClient>;
-type ReviewedPreview = { accountId: string; preview: SourcePreview; links: Map<string, string> };
+type ReviewedPreview = { accountId: string; preview: SourcePreview; links: Map<string, string>; generation?: number };
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LocalIngestionError('invalid_preview');
@@ -18,6 +18,7 @@ function previewError(error: unknown) {
     case 'insufficient_evidence': return workspaceFailure(code, 'No matching passages were found. Refine your question or select a lecture PDF to sync.');
     case 'invalid_request': return workspaceFailure(code, 'Enter a question with a specific course term, then review sources again.');
     case 'invalid_preview': return workspaceFailure(code, 'The local service returned sources that did not match your selection. Review sources again.');
+    case 'canceled': return workspaceFailure(code, 'Source review was canceled.');
     case 'session_expired': return workspaceFailure(code, 'Sign in to Brightspace again to review sources.');
     default: return workspaceFailure(code, 'Could not load source evidence. Check the local service and try again.');
   }
@@ -56,13 +57,13 @@ function mapPreview(value: unknown, accountId: string, request: CourseQuestion, 
 }
 
 export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
-  client?: PreviewClient;
+  origin?: string;
+  sources?: ReturnType<typeof createSourceSession>;
   localApi?: LocalApi;
   fixture?: string;
   openSource: (href: string) => Promise<unknown>;
 }): SourceReviewAdapter & { invalidate: () => void } {
-  const { client, localApi, fixture, openSource } = options;
-  const tokens = new WeakMap<AbortSignal, string>();
+  const { origin, sources, localApi, fixture, openSource } = options;
   let current: ReviewedPreview | undefined;
   let sequence = 0;
   let staleFixture = fixture === 'preview-stale';
@@ -72,7 +73,8 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
     const active = current;
     if (!active || active.preview.previewId !== previewId || Date.parse(active.preview.expiresAt) <= Date.now()) return;
     const state = await workspace.getConnectionState();
-    if (current === active && state.state === 'connected' && state.account_id === active.accountId) return active;
+    if (current === active && state.state === 'connected' && state.account_id === active.accountId
+        && (active.generation === undefined || sources?.isCurrent(active.generation))) return active;
   }
 
   return {
@@ -90,10 +92,11 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
       const state = await workspace.getConnectionState();
       const accountId = state.account_id;
       if (state.state !== 'connected' || !accountId) return workspaceFailure('session_expired', 'Connect to review sources.');
-      if (fixture === undefined && (!client || !localApi)) {
+      if (fixture === undefined && (!origin || !sources || !localApi)) {
         return workspaceFailure('preview_unavailable', 'Start the configured local CUNYAnimate service to review sources.');
       }
 
+      const generation = sources?.generation();
       try {
         if (fixture !== undefined) {
           const submitted = await workspace.submitQuestion(request);
@@ -106,22 +109,19 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
         if (!selected) return workspaceFailure('document_unavailable', 'Select a course and an available lecture PDF.');
 
         let review: ReviewedPreview;
-        if (client && localApi) {
-          const signal = client.getSessionSignal(accountId);
-          const scopeToken = tokens.get(signal) ?? randomUUID();
-          tokens.set(signal, scopeToken);
-          const account = { accountId, scopeToken };
-          await localApi.activateScope(account, signal);
+        if (origin && sources && localApi) {
+          if (attempt !== sequence || generation !== sources.generation()) return refreshRequired();
           let revision: string | undefined;
           if (request.documentId) {
-            const synced = await syncDocument({ account, courseId: request.courseId, documentId: request.documentId, brightspace: client, localApi, signal });
+            const synced = await sources.syncMaterial(request.courseId, request.documentId);
             if (synced.outcome === 'canceled') return workspaceFailure('canceled', 'Source review was canceled.');
             if (synced.outcome === 'rejected') return workspaceFailure(synced.code, synced.message);
             revision = synced.source_revision;
           }
-          const body = await localApi.preview(account, request.courseId, request.documentId, request.question, signal);
-          signal.throwIfAborted();
-          review = mapPreview(body, accountId, request, materials, client.origin, revision);
+          const result = await sources.runScoped((account, signal) =>
+            localApi.preview(account, request.courseId, request.documentId, request.question, signal), { generation });
+          review = mapPreview(result.value, accountId, request, materials, origin, revision);
+          review.generation = result.generation;
         } else {
           if (fixture === 'preview-empty') return previewError(new LocalIngestionError('insufficient_evidence'));
           const revision = 'fixture-revision';
@@ -134,7 +134,8 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
         }
 
         const latest = await workspace.getConnectionState();
-        if (attempt !== sequence || latest.state !== 'connected' || latest.account_id !== accountId) return refreshRequired();
+        if (attempt !== sequence || latest.state !== 'connected' || latest.account_id !== accountId
+            || (review.generation !== undefined && !sources?.isCurrent(review.generation))) return refreshRequired();
         current = review;
         return { ok: true, value: review.preview };
       } catch (error) {

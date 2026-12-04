@@ -45,6 +45,10 @@ export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, rev
   handle(workspaceChannels.disconnect, noArgs, () => { review.invalidate(); return workspace.disconnect(); }, invalidConnection);
   handle(workspaceChannels.listCourses, noArgs, workspace.listCourses);
   handle(workspaceChannels.listDocuments, idArgs, workspace.listDocuments);
+  handle(workspaceChannels.clearCachedMaterials, noArgs, () => {
+    review.invalidate();
+    return workspace.clearCachedMaterials();
+  });
   handle(workspaceChannels.submitQuestion, questionArgs, workspace.submitQuestion);
   handle(sourceReviewChannels.requestPreview, questionArgs, review.requestPreview);
   handle(sourceReviewChannels.discardPreview, idArgs, review.discardPreview);

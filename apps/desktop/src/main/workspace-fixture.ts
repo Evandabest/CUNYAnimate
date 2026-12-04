@@ -97,6 +97,10 @@ export function createFixtureWorkspace(scenario: string): CourseWorkspaceAdapter
       if (failOnce('document-error')) return failure('internal_error');
       return { ok: true, value: availableDocuments(courseId) };
     },
+    async clearCachedMaterials() {
+      if (!await stillConnected(150)) return failure('session_expired');
+      return { ok: true, value: null };
+    },
     async submitQuestion(request: CourseQuestion) {
       if (!await stillConnected(150)) return failure('session_expired');
       if (!request || typeof request !== 'object') return failure('invalid_question');
