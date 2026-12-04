@@ -4,7 +4,7 @@ The worker turns a frozen CA-204 storyboard into a staged MP4, WebVTT captions, 
 
 ## Local fixture
 
-Use Python 3.10+, Git, Node 22.12+ on the Node 22 line, npm, FFmpeg, and a local Chrome or Chromium executable. The renderer uses POSIX process groups. Run from the repository root.
+Use macOS, Python 3.10+, Git, Node 22.12+ on the Node 22 line, npm, `ffmpeg`, `ffprobe`, and a local Chrome or Chromium executable. The renderer uses macOS `sandbox-exec` and POSIX process groups. Run from the repository root.
 
 ```sh
 python3 -m pip install -r services/generation/ca204/requirements.txt
@@ -24,7 +24,11 @@ The fixture uses two prerecorded 24 kHz mono PCM clips recorded with the macOS S
 
 ## Worker handoff
 
-Call `render_storyboard(frozen, work_dir, voice, renderer, progress=…, cancelled=…)` from `services.generation.ca304.worker`. Pass a `FrozenStoryboard` or its serialized v1 object, an existing private work directory, a voice adapter, and a `ToolkitRenderer`. Progress callbacks receive `synthesizing`, `timing`, and `rendering`. The cancellation callback returns a boolean. Each attempt has its own directory and stages its output only after a successful render and MP4 decode. Cancellation raises `RenderCancelled` and terminates the render process group. Failed attempts are removed.
+Call `render_storyboard(frozen, work_dir, voice, renderer, progress=…, cancelled=…)` from `services.generation.ca304.worker`. Pass a `FrozenStoryboard` or its serialized v1 object, an existing private work directory, a voice adapter, and a `ToolkitRenderer`. Progress callbacks receive `synthesizing`, `timing`, `rendering`, and `validating`. The cancellation callback returns a boolean. Cancellation raises `RenderCancelled`. Failed or canceled attempts are removed after their processes are terminated.
+
+`WorkerLimits` defaults to 256 MiB per attempt, 120 seconds for narration, 180 seconds for rendering, and 60 seconds for validation. The worker checks aggregate file size at stage boundaries and during child execution. The renderer also inherits an OS per-file ceiling. Rendering runs with two Remotion render slots, a private temporary home, and loopback and attempt-local sockets for its assets. The macOS sandbox confines file writes to the attempt and `/dev/null`. For non-macOS hosts, add and verify a platform-specific process and network policy before using the toolkit adapter.
+
+The worker decodes both MP4 tracks and allows two frames of container and track timing tolerance for frame rounding and AAC padding. It checks WebVTT timing against the video and the generated cue timeline. It compares the staged timeline, storyboard, and source manifest to the original revision and source references before renaming the attempt directory and returning the manifest.
 
 The source manifest ties the script revision, scene and cue IDs, audio paths, and measured offsets to the cited document revisions and pages. It points to the frozen storyboard, toolkit input, timeline, narration WAV, caption sidecar, and MP4. Pass the manifest to the caller for publication. Revalidating and freezing an edit produces a new revision, and each render synthesizes its own audio.
 

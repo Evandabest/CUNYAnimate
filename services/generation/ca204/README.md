@@ -45,7 +45,11 @@ Failures use the shared v1 error shape. For example, `--fixture conflicting` ret
 | `invalid_evidence` | Invalid snapshot, mismatched question, or input above planner limits | Planner tests |
 | `processing_not_permitted` | The caller has not permitted OpenAI processing | Planner tests |
 | `generation_failed` | HTTP or transport failure, or a failed or canceled Responses request | Planner tests |
-| `generation_timeout` | Connection or response read timeout | Planner tests |
+| `generation_timeout` | Connection, response read, or 45-second planning request deadline | Planner tests |
+| `generation_credentials` | OpenAI returned HTTP 401 or 403 | Planner tests |
+| `generation_throttled` | OpenAI returned HTTP 429 | Planner tests |
+
+The OpenAI planner accepts an optional `checkpoint` callback for job cancellation. Raise the caller's cancellation exception from that callback to interrupt and reap a running provider request.
 | `generation_refused` | A refusal in the completed response | Planner tests |
 | `generation_incomplete` | An incomplete response or message, including an output cut off at the token limit | Planner tests |
 | `invalid_storyboard` | A malformed response or storyboard, unsupported parameters, or unresolved references | `--fixture invalid-scene`, `--fixture unknown-citation`, and planner tests |

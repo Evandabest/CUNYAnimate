@@ -1,5 +1,6 @@
 """Stage a rendered lesson from a validated, frozen CA-204 storyboard."""
 
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 from time import monotonic
@@ -9,7 +10,10 @@ from ..ca204.storyboard import (
     FrozenStoryboard, MAX_NARRATION_CHARS, MAX_SCENES, OutputBudget, validate_and_freeze,
 )
 from .audio import Voice, synthesize_scene, write_pcm
+from .limits import WorkerLimits, check_storage, stage_checkpoint
 from .timeline import make_inputs
+from .toolkit import ToolkitRenderer
+from .validation import ARTIFACTS, validate_staged
 
 
 class RenderCancelled(RuntimeError):
@@ -18,7 +22,7 @@ class RenderCancelled(RuntimeError):
 
 def validated_storyboard(frozen):
     try:
-        storyboard = frozen.to_dict() if isinstance(frozen, FrozenStoryboard) else frozen
+        storyboard = frozen.to_dict() if isinstance(frozen, FrozenStoryboard) else deepcopy(frozen)
         payload = storyboard.copy()
         payload.pop("script_revision")
         sources = payload.pop("sources")
@@ -45,7 +49,7 @@ def validated_storyboard(frozen):
 
 def render_storyboard(
     frozen: FrozenStoryboard | dict, work_dir: Path, voice: Voice, renderer, *,
-    progress=lambda stage: None, cancelled=lambda: False,
+    progress=lambda stage: None, cancelled=lambda: False, limits=WorkerLimits(),
 ) -> Path:
     """Return the final source manifest path in a private, unique attempt directory."""
 
@@ -56,20 +60,27 @@ def render_storyboard(
     started = monotonic()
     checkpoint()
     storyboard = validated_storyboard(frozen)
+    work_dir = work_dir.resolve()
     # A caller-owned root can hold simultaneous attempts. TemporaryDirectory cleans
     # failed attempts, while a successful attempt is moved to a separate directory.
     with tempfile.TemporaryDirectory(prefix=".ca304-", dir=work_dir) as temporary:
         workspace = Path(temporary)
+
+        def check_workspace():
+            checkpoint()
+            check_storage(workspace, limits.workspace_bytes)
+
         audio = workspace / "audio"
         audio.mkdir()
         write_json(workspace / "storyboard.json", storyboard)
+        synthesis_checkpoint = stage_checkpoint(check_workspace, limits.synthesis_seconds, "Narration synthesis")
         progress("synthesizing")
         clips = []
         for scene in storyboard["scenes"]:
-            checkpoint()
-            clips.append(synthesize_scene(scene, voice, audio / f'{scene["id"]}.wav', checkpoint))
+            synthesis_checkpoint()
+            clips.append(synthesize_scene(scene, voice, audio / f'{scene["id"]}.wav', synthesis_checkpoint))
 
-        checkpoint()
+        synthesis_checkpoint()
         progress("timing")
         lecture, timeline, captions = make_inputs(storyboard, clips)
         write_pcm(workspace / "narration.wav", b"".join(clip[0] for clip in clips))
@@ -77,17 +88,20 @@ def render_storyboard(
         write_json(workspace / "timeline.json", timeline)
         (workspace / "lesson.vtt").write_text(captions, encoding="utf-8")
 
-        checkpoint()
+        check_workspace()
         progress("rendering")
         render_started = monotonic()
-        renderer.render(workspace, checkpoint)
+        if isinstance(renderer, ToolkitRenderer):
+            render_checkpoint = stage_checkpoint(checkpoint, limits.render_seconds, "Toolkit render")
+            renderer.render(workspace, render_checkpoint, limits=limits)
+        else:
+            render_checkpoint = stage_checkpoint(check_workspace, limits.render_seconds, "Toolkit render")
+            renderer.render(workspace, render_checkpoint)
+        render_checkpoint()
         render_seconds = monotonic() - render_started
-        checkpoint()
-        mp4 = workspace / "lesson.mp4"
-        if not mp4.is_file() or not mp4.stat().st_size:
-            raise RuntimeError("Renderer returned without a staged MP4.")
+        check_workspace()
 
-        write_json(workspace / "source-manifest.json", {
+        manifest = {
             "schema_version": "1.0.0",
             "script_revision": storyboard["script_revision"],
             "sources": storyboard["sources"],
@@ -96,16 +110,21 @@ def render_storyboard(
                  "start_sample": timing["start_sample"], "end_sample": timing["end_sample"], "cues": timing["cues"]}
                 for scene, timing in zip(storyboard["scenes"], timeline["segments"], strict=True)
             ],
-            "artifacts": {
-                "video": "lesson.mp4", "captions": "lesson.vtt", "storyboard": "storyboard.json",
-                "timeline": "timeline.json", "toolkit_input": "lecture.json", "narration": "narration.wav",
-            },
+            "artifacts": ARTIFACTS.copy(),
             "voice": voice.name, "toolkit_revision": REVISION,
             "sample_rate": timeline["sample_rate"], "total_samples": timeline["total_samples"],
             "fps": timeline["fps"], "video_frames": timeline["totalFrames"],
             "render_seconds": render_seconds, "wall_seconds": monotonic() - started,
-        })
-        checkpoint()
+        }
+        manifest_path = workspace / "source-manifest.json"
+        if manifest_path.exists():
+            raise RuntimeError("Renderer created an unexpected source manifest.")
+        write_json(manifest_path, manifest)
+        validation_checkpoint = stage_checkpoint(check_workspace, limits.validation_seconds, "Media validation")
+        progress("validating")
+        validation_checkpoint()
+        validate_staged(workspace, manifest, storyboard, lecture, timeline, captions, validation_checkpoint)
+        validation_checkpoint()
         # The unique temporary basename makes the final directory unique too.
         staged = workspace.with_name(workspace.name.removeprefix("."))
         workspace.rename(staged)

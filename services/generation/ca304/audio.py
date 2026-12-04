@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import shutil
-from threading import Event
-from time import monotonic
 from typing import Callable, Protocol
 import wave
+
+from ..runtime import ProviderFailure, run_provider
 
 SAMPLE_RATE = 24_000
 TICKS_PER_SECOND = 10_000_000
@@ -29,52 +30,66 @@ class Voice(Protocol):
     ) -> list[WordBoundary]: ...
 
 
+_SPEECH_ERRORS = {
+    "credentials": "Azure Speech rejected the credentials. Check the key, region, and permissions.",
+    "throttled": "Azure Speech rate-limited narration. Retry later.",
+    "timeout": "Azure Speech synthesis timed out.",
+    "dependency": "Install the Microsoft Speech SDK to synthesize narration.",
+    "failed": "Azure Speech did not complete narration synthesis.",
+}
+
+
+def _azure_request(key, region, voice, text, destination):
+    try:
+        import azure.cognitiveservices.speech as sdk
+    except ImportError:
+        raise ProviderFailure("dependency") from None
+
+    config = sdk.SpeechConfig(subscription=key, region=region)
+    config.speech_synthesis_voice_name = voice
+    config.set_speech_synthesis_output_format(sdk.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm)
+    synthesizer = sdk.SpeechSynthesizer(speech_config=config, audio_config=None)
+    words = []
+
+    def on_boundary(event):
+        if event.boundary_type == sdk.SpeechSynthesisBoundaryType.Word:
+            words.append(WordBoundary(
+                event.text, event.text_offset, event.audio_offset,
+                event.audio_offset + round(event.duration.total_seconds() * TICKS_PER_SECOND),
+            ))
+
+    synthesizer.synthesis_word_boundary.connect(on_boundary)
+    result = synthesizer.speak_text_async(text).get()
+    if result.reason != sdk.ResultReason.SynthesizingAudioCompleted:
+        code = {
+            "AuthenticationFailure": "credentials",
+            "Forbidden": "credentials",
+            "TooManyRequests": "throttled",
+            "ServiceTimeout": "timeout",
+        }.get(result.cancellation_details.error_code.name, "failed")
+        raise ProviderFailure(code)
+    audio = result.audio_data
+    if len(audio) > 16 * 1024 * 1024:
+        raise ProviderFailure("failed")
+    destination.write_bytes(audio)
+    return words
+
+
 class AzureVoice:
     def __init__(self):
         key = os.getenv("AZURE_SPEECH_KEY")
-        region = os.getenv("AZURE_SPEECH_REGION")
-        if not key or not region:
-            raise ValueError("Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.")
-        import azure.cognitiveservices.speech as sdk
-
+        region = os.getenv("AZURE_SPEECH_REGION", "")
+        if not key or not re.fullmatch(r"[a-z0-9]{1,32}", region):
+            raise ValueError("Set AZURE_SPEECH_KEY and a valid AZURE_SPEECH_REGION.")
+        self._key = key
+        self._region = region
         self.name = os.getenv("AZURE_SPEECH_VOICE", "en-US-JennyNeural")
-        self.sdk = sdk
-        self.config = sdk.SpeechConfig(subscription=key, region=region)
-        self.config.speech_synthesis_voice_name = self.name
-        self.config.set_speech_synthesis_output_format(sdk.SpeechSynthesisOutputFormat.Riff24Khz16BitMonoPcm)
 
     def synthesize(self, text, destination, checkpoint):
-        sdk = self.sdk
-        words = []
-        finished = Event()
-        synthesizer = sdk.SpeechSynthesizer(speech_config=self.config, audio_config=None)
-
-        def on_boundary(event):
-            if event.boundary_type == sdk.SpeechSynthesisBoundaryType.Word:
-                words.append(WordBoundary(
-                    event.text, event.text_offset, event.audio_offset,
-                    event.audio_offset + round(event.duration.total_seconds() * TICKS_PER_SECOND),
-                ))
-
-        synthesizer.synthesis_word_boundary.connect(on_boundary)
-        synthesizer.synthesis_completed.connect(lambda _: finished.set())
-        synthesizer.synthesis_canceled.connect(lambda _: finished.set())
-        deadline = monotonic() + 90
-        future = synthesizer.speak_text_async(text)
         try:
-            while not finished.wait(0.1):
-                checkpoint()
-                if monotonic() >= deadline:
-                    raise RuntimeError("Azure Speech synthesis timed out.")
-            checkpoint()
-        except (Exception, KeyboardInterrupt):
-            synthesizer.stop_speaking_async()
-            raise
-        result = future.get()
-        if result.reason != sdk.ResultReason.SynthesizingAudioCompleted:
-            raise RuntimeError("Azure Speech did not complete narration synthesis.")
-        destination.write_bytes(result.audio_data)
-        return words
+            return run_provider(_azure_request, (self._key, self._region, self.name, text, destination), 90, checkpoint)
+        except ProviderFailure as error:
+            raise RuntimeError(_SPEECH_ERRORS.get(str(error), _SPEECH_ERRORS["failed"])) from None
 
 
 class FixtureVoice:
