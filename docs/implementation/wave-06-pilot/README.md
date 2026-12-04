@@ -2,7 +2,22 @@
 
 [Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
 
-Start from the verified integration commit for [Wave 5](../wave-05-release-candidate/README.md). The four tickets below can run in parallel.
+Use `14ae854f688d35a28e2308ec1ca4573fa8add420` as the Wave 05 source checkpoint for synthetic preparation. Run the four pilot tracks in parallel once the installer is qualified and the required approvals are in place.
+
+## Wave 05 handoff
+
+Wave 05 merged CA-501 through CA-504 in ticket order ([#24](https://github.com/Evandabest/CUNYAnimate/pull/24), [#23](https://github.com/Evandabest/CUNYAnimate/pull/23), [#25](https://github.com/Evandabest/CUNYAnimate/pull/25), [#26](https://github.com/Evandabest/CUNYAnimate/pull/26)). The merged source matched the tree tested on macOS 27.2 arm64 with Node 24.17.0, npm 11.11.1, and Python 3.12.10.
+
+| Check | Result |
+| --- | --- |
+| Flask and generation | 331 Flask tests and 73 generation tests passed. The CA-503 suite passed 93 tests on each fresh and schema-3 profile, including the page-3 lesson and fixture publication and recovery. |
+| Desktop and Brightspace | Typecheck and build passed, along with 7 Brightspace tests, 14 desktop tests, 13 Electron smoke scenarios, and the desktop-to-Flask fixture for approval, cancel, retry, completion, stale approval, and cache and scope cleanup. |
+| Shared contracts | All 18 fixtures passed. |
+| Installer and live pilot | Installer, checksum, signing status, pilot OS, clean-install playback, live access, and live generation are pending. |
+
+- Connect the production worker to Flask and verify page-3 captioned library playback, replay after restart, keyboard caption controls, and deletion on the installed build. Measure submission-to-playable latency on that build. Use the [CA-504 benchmark](../wave-05-release-candidate/CA-504-BENCHMARK.md) for local targets, the outstanding stack lesson correctness issue, and the cost measurement procedure.
+- Confirm the speech provider and review the disclosure against the candidate configuration. The CA-504 benchmark uses Microsoft Edge Read Aloud, while the [CA-502 consent draft](../wave-05-release-candidate/CA-502.md) names Azure Speech. Verify the end-to-end consent and decline paths, obtain authorization for live access and provider use, and record both live retrieval and live generation before starting participant sessions.
+- After qualification, record the exact candidate SHA, installer SHA-256, pilot OS, provider configuration, and approved protocol here for the four owners.
 
 ## Tickets
 
