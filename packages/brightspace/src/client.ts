@@ -128,6 +128,12 @@ export class BrightspaceClient<S> {
     return structuredClone(this.state);
   }
 
+  getSessionSignal(accountId: string): AbortSignal {
+    const active = this.requireSession();
+    if (active.accountId !== accountId) throw expired();
+    return active.signal;
+  }
+
   restore(): Promise<ConnectionState> {
     return this.active ? Promise.resolve(this.getConnectionState()) : this.startSession(false);
   }
@@ -194,7 +200,8 @@ export class BrightspaceClient<S> {
     });
   }
 
-  async downloadDocument(courseId: string, documentId: string, signal?: AbortSignal) {
+  async downloadDocument(courseId: string, documentId: string, signal?: AbortSignal, maxBytes = maxPdfBytes) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('Invalid PDF size limit.');
     const active = this.requireSession();
     const course = routeId(courseId);
     const topic = routeId(documentId);
@@ -205,7 +212,7 @@ export class BrightspaceClient<S> {
       if (!document) throw new BrightspaceError('document_unavailable', 'Select an available PDF in Brightspace.');
       const url = this.path('le', `${course}/content/topics/${topic}/file`);
       const response = await this.request(active.fetch, url, operation, true);
-      const bytes = await readPdf(response, operation);
+      const bytes = await readPdf(response, operation, Math.min(maxBytes, maxPdfBytes));
       assertRunning(operation);
       const revisionHint = response.headers.get('etag') ?? response.headers.get('last-modified') ?? document.revisionHint;
       return {
@@ -384,10 +391,11 @@ function assertRunning(signal: AbortSignal) {
   if (signal.aborted) throw canceled();
 }
 
-async function readPdf(response: Response, signal: AbortSignal): Promise<Uint8Array> {
-  if (Number(response.headers.get('content-length')) > maxPdfBytes) {
+async function readPdf(response: Response, signal: AbortSignal, maxBytes: number): Promise<Uint8Array> {
+  const tooLarge = () => new BrightspaceError('file_too_large', 'Select a PDF within the download size limit.');
+  if (Number(response.headers.get('content-length')) > maxBytes) {
     await response.body?.cancel().catch(() => {});
-    throw new BrightspaceError('file_too_large', 'Select a PDF no larger than 50 MiB.');
+    throw tooLarge();
   }
   if (!response.body) throw new BrightspaceError('document_unavailable', 'Brightspace returned no file.');
   const reader = response.body.getReader();
@@ -402,7 +410,7 @@ async function readPdf(response: Response, signal: AbortSignal): Promise<Uint8Ar
       assertRunning(signal);
       if (result.done) break;
       size += result.value.byteLength;
-      if (size > maxPdfBytes) throw new BrightspaceError('file_too_large', 'Select a PDF no larger than 50 MiB.');
+      if (size > maxBytes) throw tooLarge();
       chunks.push(result.value);
     }
     const bytes = Buffer.concat(chunks, size);
