@@ -36,7 +36,7 @@ The recorded sample count determines scene and caption timing. Usable Azure word
 
 ## Azure Speech smoke
 
-Install the Microsoft Speech SDK into the same virtual environment as the planner dependencies. Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` in the shell. The default voice is `en-US-JennyNeural`. Set `AZURE_SPEECH_VOICE` to override it.
+Install the Microsoft Speech SDK into the same virtual environment as the planner dependencies. Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` in the shell. The default voice is `en-US-JennyNeural`. Set `AZURE_SPEECH_VOICE` to override it. `--azure` opts the operator into sending the selected narration. In the job worker, construct `AzureVoice(processing_permitted=True)` only after verifying the participant's consent for that job.
 
 ```sh
 python3 -m pip install azure-cognitiveservices-speech

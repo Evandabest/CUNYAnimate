@@ -2,7 +2,7 @@
 
 [Wave 06 milestone](README.md) · [Final merge into main](../../../MERGE_GUIDE.md#final-merge-into-main)
 
-Base the pilot evidence branches on the verified Wave 05 integration commit. Use the approved candidate SHA and installer checksum consistently across the four tracks. Merge each track’s shareable evidence into `integration/mvp`, assemble the joint readout, and decide whether to open the final PR or run a corrective wave.
+Use the source checkpoint in the [Wave 05 handoff](README.md#wave-05-handoff) for synthetic preparation. Base pilot evidence branches on the qualified integration commit and use the approved installer checksum consistently across the four tracks. Merge each track’s shareable evidence into `integration/mvp`, assemble the joint readout, and decide whether to open the final release PR or run a corrective wave.
 
 ## Merge order and checks
 

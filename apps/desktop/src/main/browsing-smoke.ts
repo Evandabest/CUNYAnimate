@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
 import { BrightspaceClient, BrightspaceError } from '@cunyanimate/brightspace';
-import { sourceReviewChannels, workspaceChannels } from '../shared/desktop';
+import { lessonJobChannels, sourceReviewChannels, workspaceChannels } from '../shared/desktop';
 
 const secret = 'synthetic-session-sentinel';
 const origin = 'https://brightspace.example.invalid';
 
-export function createBrowsingFixture(restore: boolean) {
+export function createBrowsingFixture(restore: boolean, pdf?: Buffer) {
   const snapshot = { cookie: secret };
   let saved = restore ? snapshot : null;
   const fixture = {
@@ -42,6 +42,9 @@ export function createBrowsingFixture(restore: boolean) {
               PagingInfo: { HasMoreItems: false },
             });
           }
+          if (pdf && url.pathname.endsWith('/910001/content/topics/920001/file')) {
+            return new Response(new Uint8Array(pdf), { headers: { 'Content-Type': 'application/pdf' } });
+          }
           assert.ok(url.pathname.endsWith('/910001/content/toc'));
           ++fixture.documentRequests;
           const behavior = fixture.nextDocuments;
@@ -61,7 +64,8 @@ export function createBrowsingFixture(restore: boolean) {
   return { fixture, client, isSaved: () => !!saved };
 }
 
-export async function checkBrightspaceBrowsing(contents: WebContents, setup: ReturnType<typeof createBrowsingFixture>, restore: boolean) {
+export async function checkBrightspaceBrowsing(contents: WebContents, setup: ReturnType<typeof createBrowsingFixture>, restore: boolean,
+  exerciseJobs = false) {
   const run = (code: string) => contents.executeJavaScript(code);
   const { fixture, isSaved } = setup;
   async function until(check: () => unknown, label: string) {
@@ -82,7 +86,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await run(`${target}.click()`);
   }
 
-  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), 'mode'].sort());
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), ...Object.keys(lessonJobChannels), 'mode'].sort());
   assert.equal(await run('window.desktop.mode'), 'brightspace');
   assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron, document.cookie]'),
     ['undefined', 'undefined', 'undefined', 'undefined', '']);
@@ -95,7 +99,8 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
       window.desktop.listDocuments(), window.desktop.listDocuments(910001),
       window.desktop.listDocuments('../910001'), window.desktop.listDocuments('910001', 'unexpected'),
       window.desktop.submitQuestion({courseId:'910001', question:'How?', unexpected:true}),
-    ]).then(results => results.map(result => result.error.code))`), Array(9).fill('invalid_request'));
+      window.desktop.getLessonJob('../job'), window.desktop.cancelLessonJob('job-id', 'unexpected'), window.desktop.retryLessonJob(),
+    ]).then(results => results.map(result => result.error.code))`), Array(12).fill('invalid_request'));
     assert.equal(fixture.signInAttempts, 0);
     assert.equal(fixture.documentRequests, 0);
     assert.equal(await run(`window.desktop.listCourses().then(result => result.error.code)`), 'session_expired');
@@ -111,6 +116,31 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   assert.equal(fixture.restores, 1);
   assert.equal(fixture.signInAttempts, restore ? 0 : 2);
   assert.equal(isSaved(), true);
+
+  if (exerciseJobs) {
+    await click('input[value="910001"]');
+    await visible('#lecture', 'connector-lecture.pdf');
+    await run(`{
+      const lecture = document.querySelector('#lecture');
+      lecture.value = '920001';
+      lecture.dispatchEvent(new Event('change', { bubbles: true }));
+      const input = document.querySelector('#question');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'What is replacementphrase?');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }`);
+    await click('button', 'Review sources');
+    await visible('.source-preview', 'PDF page 2');
+    await click('button', 'Approve and generate lesson');
+    await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Planning the lesson');
+    await click('button', 'Cancel lesson');
+    await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Lesson generation canceled');
+    await click('button', 'Retry lesson');
+    await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Lesson completed · Attempt 2');
+    await click('button', 'Disconnect');
+    await visible('#connect-heading', 'Connect to browse courses');
+    assert.equal(await run(`document.querySelector('#lesson-job-heading')`), null);
+    return;
+  }
 
   if (!restore) {
     fixture.nextDocuments = 'denied';

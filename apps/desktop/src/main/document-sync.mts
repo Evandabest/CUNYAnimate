@@ -163,14 +163,14 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
     throw new Error('Document sync requires an authenticated loopback service.');
   }
 
-  async function post(path: string, body: BodyInit, headers: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
+  async function request(method: 'GET' | 'POST', path: string, body: BodyInit | undefined, headers: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
     const timeout = AbortSignal.timeout(60_000);
     const operation = signal ? AbortSignal.any([signal, timeout]) : timeout;
     operation.throwIfAborted();
     let response: Response;
     try {
       response = await fetcher(new URL(path, base), {
-        method: 'POST', headers: { ...headers, Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        method, headers: { ...headers, Authorization: `Bearer ${token}`, Accept: 'application/json' },
         body, signal: operation, redirect: 'error',
       });
     } catch {
@@ -182,6 +182,10 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
       throw new LocalIngestionError(typeof code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : 'ingestion_failed');
     }
     return data;
+  }
+
+  function post(path: string, body: BodyInit | undefined, headers: Record<string, string>, signal?: AbortSignal) {
+    return request('POST', path, body, headers, signal);
   }
 
   return {
@@ -219,6 +223,19 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
       return post('/v1/previews', JSON.stringify({
         contract_version: contractVersion, course_id: courseId, document_id: documentId, question,
       }), { 'Content-Type': 'application/json', 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    createJob(account: ActiveAccount, previewId: string, courseId: string, signal: AbortSignal) {
+      return post('/v1/jobs', JSON.stringify({ contract_version: contractVersion, preview_id: previewId, course_id: courseId }),
+        { 'Content-Type': 'application/json', 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    getJob(account: ActiveAccount, jobId: string, signal: AbortSignal) {
+      return request('GET', `/v1/jobs/${encodeURIComponent(jobId)}`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    cancelJob(account: ActiveAccount, jobId: string, signal: AbortSignal) {
+      return post(`/v1/jobs/${encodeURIComponent(jobId)}/cancel`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    retryJob(account: ActiveAccount, jobId: string, signal: AbortSignal) {
+      return post(`/v1/jobs/${encodeURIComponent(jobId)}/retry`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
     },
   };
 }

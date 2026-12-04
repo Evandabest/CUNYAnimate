@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { FIXTURE_RENDERER_ARGUMENT, sourceReviewChannels, workspaceChannels, type DesktopApi } from '../shared/desktop';
+import { FIXTURE_RENDERER_ARGUMENT, lessonJobChannels, sourceReviewChannels, workspaceChannels, type DesktopApi } from '../shared/desktop';
 
 const desktop: DesktopApi = {
   mode: process.argv.includes(FIXTURE_RENDERER_ARGUMENT) ? 'fixture' : 'brightspace',
@@ -14,6 +14,9 @@ const desktop: DesktopApi = {
   discardPreview: (...args) => ipcRenderer.invoke(sourceReviewChannels.discardPreview, ...args),
   approvePreview: (...args) => ipcRenderer.invoke(sourceReviewChannels.approvePreview, ...args),
   openPreviewSource: (...args) => ipcRenderer.invoke(sourceReviewChannels.openPreviewSource, ...args),
+  getLessonJob: (...args) => ipcRenderer.invoke(lessonJobChannels.getLessonJob, ...args),
+  cancelLessonJob: (...args) => ipcRenderer.invoke(lessonJobChannels.cancelLessonJob, ...args),
+  retryLessonJob: (...args) => ipcRenderer.invoke(lessonJobChannels.retryLessonJob, ...args),
 };
 
 contextBridge.exposeInMainWorld('desktop', desktop);

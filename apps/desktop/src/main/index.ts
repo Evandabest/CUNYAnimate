@@ -7,6 +7,7 @@ import { runBrightspaceSmoke } from './brightspace-smoke';
 import { createBrightspaceWorkspace } from './brightspace-workspace';
 import { checkBrightspaceBrowsing, createBrowsingFixture } from './browsing-smoke';
 import { createLocalIngestionClient } from './document-sync.mts';
+import { createLessonJobs } from './lesson-jobs.mts';
 import { checkFixtureScreen, recordQuestionSubmissions } from './smoke';
 import { createSourceReview } from './source-review.mts';
 import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
@@ -29,7 +30,10 @@ const rendererFiles = new Map(
 const scenario = workspaceScenario();
 const fixture = useFixture ? createFixtureWorkspace(scenario) : undefined;
 const recorded = smoke && fixture ? recordQuestionSubmissions(fixture) : undefined;
-const browsingFixture = browsingSmoke ? createBrowsingFixture(browsingSmoke === 'restore') : undefined;
+const jobSmoke = browsingSmoke === 'jobs' && !!process.env.CUNYANIMATE_SMOKE_PROFILE;
+const restoreBrowsing = browsingSmoke === 'restore' || jobSmoke;
+const browsingFixture = browsingSmoke ? createBrowsingFixture(restoreBrowsing,
+  jobSmoke ? Buffer.from(process.env.CUNYANIMATE_SMOKE_PDF ?? '', 'base64') : undefined) : undefined;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'cunyanimate', privileges: { standard: true, secure: true } },
@@ -73,7 +77,7 @@ async function openDesktop(): Promise<void> {
     console.log(`Desktop workspace smoke passed: ${scenario}`);
     window.close();
   } else if (browsingFixture) {
-    await checkBrightspaceBrowsing(window.webContents, browsingFixture, browsingSmoke === 'restore');
+    await checkBrightspaceBrowsing(window.webContents, browsingFixture, restoreBrowsing, jobSmoke);
     console.log(`Brightspace browsing smoke passed: ${browsingSmoke}`);
     window.close();
   } else {
@@ -105,7 +109,7 @@ void app.whenReady().then(async () => {
     leVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LE_VERSION,
   });
   const token = process.env.CUNYANIMATE_LOCAL_TOKEN;
-  const service = client && !browsingFixture && token ? createLocalIngestionClient(
+  const service = client && (!browsingFixture || jobSmoke) && token ? createLocalIngestionClient(
     process.env.CUNYANIMATE_LOCAL_ORIGIN ?? `http://127.0.0.1:${process.env.CUNYANIMATE_PORT ?? '8750'}`, token,
   ) : undefined;
   const liveWorkspace = client ? createBrightspaceWorkspace(client, service) : undefined;
@@ -130,7 +134,7 @@ void app.whenReady().then(async () => {
       });
     });
   }
-  registerWorkspaceHandlers(workspace, review, (event) => {
+  registerWorkspaceHandlers(workspace, review, createLessonJobs(liveWorkspace?.sources, service), (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;
   });

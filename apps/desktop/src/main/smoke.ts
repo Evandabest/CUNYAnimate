@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
-import { QUESTION_MAX_LENGTH, sourceReviewChannels, workspaceChannels, type CourseQuestion, type CourseWorkspaceAdapter } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, lessonJobChannels, sourceReviewChannels, workspaceChannels, type CourseQuestion, type CourseWorkspaceAdapter } from '../shared/desktop';
 
 export function recordQuestionSubmissions(workspace: CourseWorkspaceAdapter) {
   const requests: CourseQuestion[] = [];
@@ -61,7 +61,7 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     }`);
   }
 
-  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), 'mode'].sort());
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), ...Object.keys(lessonJobChannels), 'mode'].sort());
   assert.equal(await run('window.desktop.mode'), 'fixture');
   assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron]'),
     ['undefined', 'undefined', 'undefined', 'undefined']);
