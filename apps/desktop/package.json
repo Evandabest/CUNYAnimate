@@ -10,7 +10,9 @@
     "start": "electron .",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:brightspace": "node scripts/smoke.mjs --brightspace"
+    "smoke:brightspace": "node scripts/smoke.mjs --brightspace",
+    "test:sync": "node --test test/document-sync.test.mjs",
+    "sync:fixture": "node scripts/sync-fixture.mjs"
   },
   "dependencies": {
     "@cunyanimate/brightspace": "0.1.0",

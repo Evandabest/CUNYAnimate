@@ -173,6 +173,12 @@ test('rejects an oversized PDF and cancels a stalled transfer', async () => {
   h.queue(toc, oversized);
   await assert.rejects(client.downloadDocument(document.courseId, document.documentId), { code: 'file_too_large' });
 
+  h.queue(toc, download);
+  await assert.rejects(
+    client.downloadDocument(document.courseId, document.documentId, undefined, 20),
+    { code: 'file_too_large' },
+  );
+
   const chunk = new Uint8Array(1024 * 1024);
   let chunks = 0;
   let overflowCanceled = false;

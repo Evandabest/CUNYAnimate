@@ -11,10 +11,10 @@ const scenarios = [
 ];
 const runs = brightspace
   ? [{ name: 'Brightspace', args: ['--brightspace-smoke'] }]
-  : scenarios.map((scenario) => ({
-      name: `Desktop workspace (${scenario})`,
-      args: ['--smoke', `--workspace-fixture=${scenario}`],
-    }));
+  : [
+      ...scenarios.map((scenario) => ({ name: `Desktop workspace (${scenario})`, args: ['--smoke', `--workspace-fixture=${scenario}`] })),
+      ...['connection', 'restore'].map((scenario) => ({ name: `Brightspace browsing (${scenario})`, args: [`--browsing-smoke=${scenario}`] })),
+    ];
 
 for (const { name, args } of runs) {
   const profile = await mkdtemp(join(tmpdir(), 'cunyanimate-smoke-'));

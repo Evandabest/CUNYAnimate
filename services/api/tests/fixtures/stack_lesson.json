@@ -1,0 +1,26 @@
+{
+  "question": "How do push and pop change a stack?",
+  "source_link": "https://lms.example.test/content/",
+  "documents": {
+    "stack-lecture": {
+      "revision": "rev-a1",
+      "pages": [
+        "Course overview. This week introduces linear data structures. Stacks and queues come next.",
+        "Array lists store items in contiguous memory and support index access in constant time.",
+        "A stack is last in, first out. Push adds an item to the top of the stack, and pop removes the top item. Starting with an empty stack, push A and then pop to remove A and leave the stack empty."
+      ]
+    },
+    "queue-lecture": {
+      "revision": "rev-b1",
+      "pages": [
+        "A queue is first in, first out. Enqueue adds an item to the back and dequeue removes the front item.",
+        "Compare a queue with a stack. A stack removes the most recent item, so push and pop work at one end."
+      ]
+    }
+  },
+  "expected_top": {
+    "document_id": "stack-lecture",
+    "source_revision": "rev-a1",
+    "page": 3
+  }
+}

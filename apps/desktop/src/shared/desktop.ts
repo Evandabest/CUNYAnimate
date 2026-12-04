@@ -37,7 +37,11 @@ export interface CourseQuestion {
   question: string;
 }
 
-type WorkspaceResult<T> = { ok: true; value: T } | { ok: false; error: WorkspaceError };
+export type WorkspaceResult<T> = { ok: true; value: T } | { ok: false; error: WorkspaceError };
+
+export function workspaceFailure(code: string, message: string) {
+  return { ok: false as const, error: { code, message } };
+}
 
 export interface CourseWorkspaceAdapter {
   getConnectionState(): Promise<ConnectionState>;
@@ -49,6 +53,8 @@ export interface CourseWorkspaceAdapter {
 }
 
 export const QUESTION_MAX_LENGTH = 500;
+export const FIXTURE_RENDERER_ARGUMENT = '--cunyanimate-fixture-renderer';
+export type DesktopApi = CourseWorkspaceAdapter & { mode: 'fixture' | 'brightspace' };
 
 export const workspaceChannels = {
   getConnectionState: 'workspace:get-connection-state',

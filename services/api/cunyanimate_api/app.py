@@ -13,6 +13,7 @@ from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 from .config import AppConfig
 from .db import read_schema_version, run_migrations
 from .errors import ServiceError
+from . import previews
 from .ingest import ingest_pdf, tmp_dir, validate_metadata
 from .scope import ScopeStore
 
@@ -134,6 +135,7 @@ def create_app(config: AppConfig) -> Flask:
             ):
                 raise ServiceError(400, "invalid_request", "Invalid account scope request.")
             scopes.invalidate(account_id)
+            previews.invalidate_account(config, account_id)
         else:
             raise ServiceError(400, "invalid_request", "Invalid account scope request.")
         return jsonify({"contract_version": CONTRACT_VERSION, "action": action, "account_id": account_id})
@@ -154,5 +156,14 @@ def create_app(config: AppConfig) -> Flask:
         if upload is None:
             raise ServiceError(400, "invalid_request", "A PDF file part named 'file' is required.")
         return jsonify(ingest_pdf(config, meta, upload.stream))
+
+    @app.post("/v1/previews")
+    @require_token
+    def create_preview():
+        scope_account = scopes.account_for(request.headers.get("X-Account-Scope", ""))
+        if scope_account is None:
+            raise ServiceError(403, "account_scope_inactive", "No active account scope for this request.")
+        req = previews.validate_request(request.get_json(silent=True))
+        return jsonify(previews.create_preview(config, scope_account, req))
 
     return app
