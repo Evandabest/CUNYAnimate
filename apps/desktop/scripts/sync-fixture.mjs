@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { BrightspaceClient } from '@cunyanimate/brightspace';
 import { createLocalIngestionClient, syncDocument } from '../src/main/document-sync.mts';
 import { createSourceReview } from '../src/main/source-review.mts';
 import { createSourceSession } from '../src/main/source-session.mts';
+import { createLessonJobs } from '../src/main/lesson-jobs.mts';
 
 const apiDir = fileURLToPath(new URL('../../../services/api/', import.meta.url));
 const python = process.env.CUNYANIMATE_PYTHON
@@ -62,7 +64,34 @@ print(json.dumps([b64encode(make_pdf(page)).decode() for page in pages]))
   const token = randomUUID();
   let server;
   try {
-    server = spawn(python, ['-m', 'cunyanimate_api'], {
+    server = spawn(python, ['-c', `
+import os
+from werkzeug.serving import make_server
+from cunyanimate_api import AppConfig, create_app
+from cunyanimate_api.config import default_app_data_dir
+from cunyanimate_api.fake_worker import FakeWorker
+from cunyanimate_api.jobs import WorkerCancelled, WorkerError
+
+class DesktopFixtureWorker:
+    def __init__(self):
+        self.accounts = set()
+
+    def run(self, context):
+        account = context.snapshot["account_id"]
+        if account not in self.accounts:
+            self.accounts.add(account)
+            context.progress("planning")
+            if context.cancel.wait(10):
+                raise WorkerCancelled()
+            raise WorkerError("worker_failed")
+        return FakeWorker().run(context)
+
+config = AppConfig(local_token=os.environ["CUNYANIMATE_LOCAL_TOKEN"], app_data_dir=default_app_data_dir(), port=0, job_concurrency=1)
+app = create_app(config, worker=DesktopFixtureWorker(), start_workers=True)
+with make_server(config.host, config.port, app) as server:
+    print(f"cunyanimate_api listening on {config.host}:{server.server_port}", flush=True)
+    server.serve_forever()
+`], {
       cwd: apiDir,
       env: {
         ...process.env, CUNYANIMATE_HOST: '127.0.0.1', CUNYANIMATE_PORT: '0',
@@ -140,9 +169,35 @@ print(json.dumps({key: hits[0][key] for key in ("document_id", "source_revision"
     const { previewId } = response.value;
     assert.equal((await review.openPreviewSource(previewId, documentId)).ok, true);
     assert.equal(opened, source.expected.documents[0].sourceUrl);
-    assert.equal((await review.approvePreview(previewId)).error.code, 'generation_unavailable');
+    const jobs = createLessonJobs(sources, localApi);
+    async function waitForJob(jobId, state) {
+      const deadline = Date.now() + 5_000;
+      do {
+        const result = await jobs.getLessonJob(jobId);
+        assert.equal(result.ok, true);
+        if (result.value.state === state) return result.value;
+        await delay(25);
+      } while (Date.now() < deadline);
+      assert.fail(`Lesson job did not reach ${state}.`);
+    }
+    const approval = await review.approvePreview(previewId);
+    assert.equal(approval.ok, true);
+    assert.equal(approval.value.previewId, previewId);
+    const firstJob = approval.value.job;
+    assert.equal((await review.approvePreview(previewId)).value.job.jobId, firstJob.jobId);
+    assert.equal((await waitForJob(firstJob.jobId, 'running')).stage, 'planning');
+    assert.equal((await jobs.cancelLessonJob(firstJob.jobId)).value.state, 'canceled');
+    const retry = await jobs.retryLessonJob(firstJob.jobId);
+    assert.equal(retry.ok, true);
+    assert.notEqual(retry.value.jobId, firstJob.jobId);
+    assert.equal((await waitForJob(retry.value.jobId, 'completed')).attempt, 2);
     await review.discardPreview(previewId);
     assert.equal((await review.approvePreview(previewId)).error.code, 'preview_refresh_required');
+
+    const oldPreview = await review.requestPreview(question);
+    current = initial;
+    assert.equal((await review.approvePreview(oldPreview.value.previewId)).error.code, 'preview_refresh_required');
+    current = updated;
 
     const mismatched = createSourceReview(workspace, { origin: brightspace.origin, sources, openSource: async () => {}, localApi: {
       ...localApi,
@@ -153,7 +208,17 @@ print(json.dumps({key: hits[0][key] for key in ("document_id", "source_revision"
       },
     } });
     assert.equal((await mismatched.requestPreview(question)).error.code, 'invalid_preview');
-    console.log('Source preview verified the synced revision and physical PDF page through Flask.');
+    console.log('Source preview and generation verified through Flask: exact revision, cancellation, retry, fixture completion, and stale approval rejection.');
+
+    if (process.argv.includes('--desktop-jobs')) {
+      const { default: electron } = await import('electron');
+      const desktopProfile = join(profile, 'desktop-profile');
+      await mkdir(desktopProfile);
+      const env = { ...process.env, CUNYANIMATE_LOCAL_TOKEN: token, CUNYANIMATE_LOCAL_ORIGIN: `http://127.0.0.1:${port}`,
+        CUNYANIMATE_SMOKE_PROFILE: desktopProfile, CUNYANIMATE_SMOKE_PDF: updated.toString('base64') };
+      delete env.ELECTRON_RUN_AS_NODE;
+      execFileSync(electron, ['.', '--browsing-smoke=jobs'], { env, stdio: 'inherit', timeout: 30_000 });
+    }
 
     for (const result of [first, repeat, change]) {
       console.log(`${result.outcome} ${result.course_id}/${result.document_id} revision ${result.source_revision}`);

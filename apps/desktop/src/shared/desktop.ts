@@ -75,11 +75,31 @@ export interface SourcePreview {
 export interface SourceReviewAdapter {
   requestPreview(request: CourseQuestion): Promise<WorkspaceResult<SourcePreview>>;
   discardPreview(previewId: string): Promise<WorkspaceResult<null>>;
-  approvePreview(previewId: string): Promise<WorkspaceResult<{ previewId: string }>>;
+  approvePreview(previewId: string): Promise<WorkspaceResult<{ previewId: string; job?: LessonJob }>>;
   openPreviewSource(previewId: string, documentId: string): Promise<WorkspaceResult<null>>;
 }
 
-export type DesktopApi = CourseWorkspaceAdapter & SourceReviewAdapter & { mode: 'fixture' | 'brightspace' };
+export interface LessonJob {
+  jobId: string;
+  state: 'queued' | 'running' | 'completed' | 'failed' | 'canceled';
+  stage: 'planning' | 'synthesis' | 'rendering' | 'validation' | null;
+  attempt: number;
+  error?: WorkspaceError;
+}
+
+export interface LessonJobsAdapter {
+  getLessonJob(jobId: string): Promise<WorkspaceResult<LessonJob>>;
+  cancelLessonJob(jobId: string): Promise<WorkspaceResult<LessonJob>>;
+  retryLessonJob(jobId: string): Promise<WorkspaceResult<LessonJob>>;
+}
+
+export type DesktopApi = CourseWorkspaceAdapter & SourceReviewAdapter & LessonJobsAdapter & { mode: 'fixture' | 'brightspace' };
+
+export const lessonJobChannels = {
+  getLessonJob: 'workspace:get-lesson-job',
+  cancelLessonJob: 'workspace:cancel-lesson-job',
+  retryLessonJob: 'workspace:retry-lesson-job',
+} satisfies Record<keyof LessonJobsAdapter, string>;
 
 export const sourceReviewChannels = {
   requestPreview: 'workspace:request-preview',

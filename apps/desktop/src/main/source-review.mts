@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { BrightspaceError } from '@cunyanimate/brightspace';
 import { LocalIngestionError, type createLocalIngestionClient } from './document-sync.mts';
+import { lessonJobFailure, readLessonJob } from './lesson-jobs.mts';
 import type { createSourceSession } from './source-session.mts';
-import { workspaceFailure, type CourseDocument, type CourseQuestion, type CourseWorkspaceAdapter, type SourcePreview, type SourceReviewAdapter } from '../shared/desktop.ts';
+import { workspaceFailure, type CourseDocument, type CourseQuestion, type CourseWorkspaceAdapter, type LessonJob, type SourcePreview, type SourceReviewAdapter } from '../shared/desktop.ts';
 
 type LocalApi = ReturnType<typeof createLocalIngestionClient>;
-type ReviewedPreview = { accountId: string; preview: SourcePreview; links: Map<string, string>; generation?: number };
+type ReviewedPreview = { accountId: string; courseId: string; preview: SourcePreview; links: Map<string, string>;
+  generation?: number; approving?: boolean; job?: LessonJob };
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LocalIngestionError('invalid_preview');
@@ -53,7 +55,11 @@ function mapPreview(value: unknown, accountId: string, request: CourseQuestion, 
     if (link) links.set(material.documentId, link);
     return { documentId: material.documentId, sourceRevision: item.source_revision, title: material.title, page: item.page, text: item.text, hasSourceLink: !!link };
   });
-  return { accountId, links, preview: { previewId: body.preview_id, question: body.question, expiresAt: body.expires_at, excerpts } };
+  return { accountId, courseId: request.courseId, links, preview: { previewId: body.preview_id, question: body.question, expiresAt: body.expires_at, excerpts } };
+}
+
+function evidenceReferences(preview: SourcePreview) {
+  return preview.excerpts.map(({ documentId, sourceRevision }) => ({ document_id: documentId, source_revision: sourceRevision }));
 }
 
 export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
@@ -68,6 +74,14 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
   let sequence = 0;
   let staleFixture = fixture === 'preview-stale';
   const refreshRequired = () => workspaceFailure('preview_refresh_required', 'These sources are no longer current. Review sources again.');
+
+  function sourceCheckFailure(result: { outcome: string; code?: string; message?: string }) {
+    if (result.code === 'session_expired') return previewError(new BrightspaceError('session_expired', ''));
+    if (result.outcome === 'canceled' || ['access_denied', 'document_unavailable', 'resource_unavailable', 'preview_refresh_required'].includes(result.code ?? '')) {
+      return refreshRequired();
+    }
+    return workspaceFailure(result.code ?? 'source_check_failed', result.message ?? 'Could not verify the source material. Try again.');
+  }
 
   async function authorize(previewId: string) {
     const active = current;
@@ -122,6 +136,10 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
             localApi.preview(account, request.courseId, request.documentId, request.question, signal), { generation });
           review = mapPreview(result.value, accountId, request, materials, origin, revision);
           review.generation = result.generation;
+          if (!request.documentId) {
+            const checked = await sources.checkSources(review.courseId, evidenceReferences(review.preview));
+            if (!checked.valid) return sourceCheckFailure(checked.result);
+          }
         } else {
           if (fixture === 'preview-empty') return previewError(new LocalIngestionError('insufficient_evidence'));
           const revision = 'fixture-revision';
@@ -150,8 +168,28 @@ export function createSourceReview(workspace: CourseWorkspaceAdapter, options: {
         current = undefined;
         return refreshRequired();
       }
-      if (fixture === undefined) return workspaceFailure('generation_unavailable', 'Lesson generation is waiting for the local job service.');
-      return { ok: true, value: { previewId: active.preview.previewId } };
+      if (fixture !== undefined) return { ok: true, value: { previewId } };
+      if (!sources || !localApi) return workspaceFailure('generation_unavailable', 'The local job service is not available.');
+      if (active.job) return { ok: true, value: { previewId, job: active.job } };
+      if (active.approving) return workspaceFailure('job_request_pending', 'A lesson request is already being submitted.');
+
+      active.approving = true;
+      try {
+        const checked = await sources.checkSources(active.courseId, evidenceReferences(active.preview));
+        if (!checked.valid) return sourceCheckFailure(checked.result);
+        const result = await sources.runScoped((account, signal) => {
+          if (current !== active || !sources.isCurrent(checked.generation) || Date.parse(active.preview.expiresAt) <= Date.now()) {
+            throw new LocalIngestionError('preview_refresh_required');
+          }
+          return localApi.createJob(account, previewId, active.courseId, signal);
+        }, { generation: active.generation });
+        active.job = readLessonJob(result.value);
+        return { ok: true, value: { previewId, job: active.job } };
+      } catch (error) {
+        return lessonJobFailure(error);
+      } finally {
+        active.approving = false;
+      }
     },
     async openPreviewSource(previewId, documentId) {
       const active = await authorize(previewId);
