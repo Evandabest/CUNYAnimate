@@ -1,6 +1,6 @@
 # CUNYAnimate contracts (v1)
 
-Versioned JSON Schemas (draft 2020-12) and synthetic fixtures shared by the desktop app (A), Brightspace client (B), local service (C) and generation worker (D). Contract version: `1.0.0` (every payload carries `contract_version`). All IDs are opaque strings: never parse, order or build them.
+Versioned JSON Schemas (draft 2020-12) and synthetic fixtures shared by the desktop app (A), Brightspace client (B), local service (C) and generation worker (D). The contract version is `1.0.0`. A standalone service-error response may omit `contract_version`. The other payload schemas require it. All IDs are opaque strings and support equality comparisons only.
 
 Check both validators with `bash scripts/check-ca103.sh` from the repo root, or `npm ci && npm run check` here (TypeScript, ajv) and `pytest` in `services/api` (Python, jsonschema). Both read `fixtures/v1/index.json`, which maps each fixture file to its schema and expected result (`valid` or `invalid`). Fixtures are synthetic: no real names, tenants, courses or students.
 
@@ -32,7 +32,7 @@ CA-103 also ships `GET /v1/fixture/ping`, a protected fixture route that exists 
 
 ## Conventions
 
-**Errors.** Every error is `{"error": {"code": "<stable_snake_code>", "message": "<safe text>", "request_id": "<optional>"}}`. Codes seen so far: `unauthorized`, `not_found`, `method_not_allowed`, `internal_error`. The `X-Request-ID` header carries the same ID. Messages never contain course content or paths.
+**Errors.** The Flask service returns `{"error": {"code": "<stable_snake_code>", "message": "<safe text>", "request_id": "<request ID>"}}`. The schema allows an optional top-level `contract_version` and an optional `error.request_id`. Flask includes the request ID in the response body and the `X-Request-ID` header. Current error codes include `unauthorized`, `not_found`, `method_not_allowed`, and `internal_error`. Error messages exclude course content and paths.
 
 **Authentication.** Protected calls send `Authorization: Bearer <local token>`. Electron main supplies the per-launch token to the service through a private bootstrap channel (CA-301/CA-401); the renderer never sees it.
 

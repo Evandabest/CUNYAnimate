@@ -1,6 +1,6 @@
 # Wave 01 — Establish the development baseline
 
-[Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
+[Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md) · [Smoke test results](SMOKE_TEST.md)
 
 Start from the integration branch created from the agreed commit on `main`. The four tickets below can run in parallel.
 
