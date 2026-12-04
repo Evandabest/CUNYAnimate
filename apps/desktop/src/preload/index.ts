@@ -1,13 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { workspaceChannels, type CourseWorkspaceAdapter } from '../shared/desktop';
+import { FIXTURE_RENDERER_ARGUMENT, workspaceChannels, type DesktopApi } from '../shared/desktop';
 
-const desktop: CourseWorkspaceAdapter = {
-  getConnectionState: () => ipcRenderer.invoke(workspaceChannels.getConnectionState),
-  connect: () => ipcRenderer.invoke(workspaceChannels.connect),
-  disconnect: () => ipcRenderer.invoke(workspaceChannels.disconnect),
-  listCourses: () => ipcRenderer.invoke(workspaceChannels.listCourses),
-  listDocuments: (courseId) => ipcRenderer.invoke(workspaceChannels.listDocuments, courseId),
-  submitQuestion: (request) => ipcRenderer.invoke(workspaceChannels.submitQuestion, request),
+const desktop: DesktopApi = {
+  mode: process.argv.includes(FIXTURE_RENDERER_ARGUMENT) ? 'fixture' : 'brightspace',
+  getConnectionState: (...args) => ipcRenderer.invoke(workspaceChannels.getConnectionState, ...args),
+  connect: (...args) => ipcRenderer.invoke(workspaceChannels.connect, ...args),
+  disconnect: (...args) => ipcRenderer.invoke(workspaceChannels.disconnect, ...args),
+  listCourses: (...args) => ipcRenderer.invoke(workspaceChannels.listCourses, ...args),
+  listDocuments: (...args) => ipcRenderer.invoke(workspaceChannels.listDocuments, ...args),
+  submitQuestion: (...args) => ipcRenderer.invoke(workspaceChannels.submitQuestion, ...args),
 };
 
 contextBridge.exposeInMainWorld('desktop', desktop);

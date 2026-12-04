@@ -1,38 +1,47 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type CourseQuestion, type CourseWorkspaceAdapter } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type CourseQuestion, type DesktopApi } from '../shared/desktop';
 
 declare global {
   interface Window {
-    desktop: CourseWorkspaceAdapter;
+    desktop: DesktopApi;
   }
 }
 
-type LoadState<T> = { status: 'loading' | 'error' } | { status: 'ready'; items: T[] };
+type LoadState<T> = { status: 'loading' } | { status: 'error'; message?: string } | { status: 'ready'; items: T[] };
+type PendingConnection = 'refresh' | 'sign-in' | 'sign-out';
 
 interface WorkspaceProps {
-  desktop: CourseWorkspaceAdapter;
+  desktop: DesktopApi;
   reconnect: () => void;
 }
 
-function Desktop({ desktop }: { desktop: CourseWorkspaceAdapter }) {
+function Desktop({ desktop }: { desktop: DesktopApi }) {
   const [connection, setConnection] = useState<ConnectionState>();
-  const [busy, setBusy] = useState(true);
+  const [pending, setPending] = useState<PendingConnection | null>('refresh');
   const [failed, setFailed] = useState(false);
   const connectButton = useRef<HTMLButtonElement>(null);
   const workspaceHeading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
+  const operation = useRef(0);
+  const fixture = desktop.mode === 'fixture';
+  const busy = pending !== null;
 
-  const changeConnection = useCallback(async (action: () => Promise<ConnectionState>) => {
-    setBusy(true);
+  const changeConnection = useCallback(async (action: () => Promise<ConnectionState>, kind: PendingConnection = 'refresh') => {
+    const active = ++operation.current;
+    setPending(kind);
     setFailed(false);
+    if (kind === 'sign-out') setConnection(undefined);
     try {
-      setConnection(await action());
+      const result = await action();
+      if (active === operation.current) setConnection(result);
     } catch {
-      setConnection(undefined);
-      setFailed(true);
+      if (active === operation.current) {
+        setConnection(undefined);
+        setFailed(true);
+      }
     } finally {
-      setBusy(false);
+      if (active === operation.current) setPending(null);
     }
   }, []);
 
@@ -56,9 +65,9 @@ function Desktop({ desktop }: { desktop: CourseWorkspaceAdapter }) {
     (connected ? workspaceHeading.current : connectButton.current)?.focus();
   }, [busy, connected]);
 
-  function updateConnection(action: () => Promise<ConnectionState>) {
+  function updateConnection(action: () => Promise<ConnectionState>, kind: PendingConnection) {
     moveFocus.current = true;
-    void changeConnection(action);
+    void changeConnection(action, kind);
   }
 
   return (
@@ -68,9 +77,10 @@ function Desktop({ desktop }: { desktop: CourseWorkspaceAdapter }) {
           <span className="wordmark">CUNYAnimate</span>
           <div className="connection">
             <span role="status" className="connection-status">
-              {busy ? 'Updating connection…' : connected ? 'Sample account connected' : 'Disconnected'}
+              {pending === 'sign-in' ? 'Waiting for sign-in…' : busy ? 'Updating connection…'
+                : connected ? (fixture ? 'Sample account connected' : 'Brightspace connected') : 'Disconnected'}
             </span>
-            {connected && <button className="secondary" disabled={busy} onClick={() => updateConnection(desktop.disconnect)}>Disconnect</button>}
+            {connected && <button className="secondary" disabled={busy} onClick={() => updateConnection(desktop.disconnect, 'sign-out')}>Disconnect</button>}
           </div>
         </div>
       </header>
@@ -81,12 +91,17 @@ function Desktop({ desktop }: { desktop: CourseWorkspaceAdapter }) {
         ) : (
           <section className="connection-panel" aria-labelledby="connect-heading">
             <h2 id="connect-heading">{expired ? 'Session expired' : 'Connect to browse courses'}</h2>
-            {expired && <p role="alert">Your sample session expired. Reconnect to select a course and submit a question.</p>}
-            <p>Use a sample Brightspace account to choose a course and try a study question.</p>
-            {(failed || connection?.state === 'error') && <p role="alert">The connection could not be loaded. Try connecting again.</p>}
-            <button ref={connectButton} disabled={busy} onClick={() => updateConnection(desktop.connect)}>
-              {expired ? 'Reconnect sample account' : 'Connect sample account'}
+            {expired ? (
+              <p role="alert">{fixture ? 'Your sample session expired. Reconnect to select a course and submit a question.' : 'Your Brightspace session expired. Sign in again to browse your courses.'}</p>
+            ) : connection?.error && <p role="alert">{connection.error.message}</p>}
+            {failed && <p role="alert">The connection could not be loaded. Try connecting again.</p>}
+            <p>{fixture ? 'Use a sample Brightspace account to choose a course and try a study question.'
+              : pending === 'sign-in' ? 'Complete CUNY sign-in in the Brightspace window.'
+              : 'Sign in with your CUNY account to browse your courses and available lecture PDFs.'}</p>
+            <button ref={connectButton} disabled={busy} onClick={() => updateConnection(desktop.connect, 'sign-in')}>
+              {fixture ? (expired ? 'Reconnect sample account' : 'Connect sample account') : (expired ? 'Sign in again' : 'Sign in to Brightspace')}
             </button>
+            {!fixture && pending === 'sign-in' && <button className="secondary" onClick={() => updateConnection(desktop.disconnect, 'sign-out')}>Cancel sign-in</button>}
           </section>
         )}
       </main>
@@ -104,7 +119,7 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
       if (!current) return;
       if (result.ok) setCourses({ status: 'ready', items: result.value });
       else if (result.error.code === 'session_expired') reconnect();
-      else setCourses({ status: 'error' });
+      else setCourses({ status: 'error', message: desktop.mode === 'brightspace' ? result.error.message : undefined });
     }).catch(() => { if (current) setCourses({ status: 'error' }); });
     return () => { current = false; };
   }, [desktop, attempt, reconnect]);
@@ -116,7 +131,7 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
         {courses.status === 'loading' && <p role="status">Loading courses…</p>}
         {courses.status === 'error' && (
           <>
-            <p role="alert">Could not load your courses.</p>
+            <p role="alert">{courses.message ?? 'Could not load your courses.'}</p>
             <button className="secondary" onClick={() => { setCourses({ status: 'loading' }); setAttempt(attempt + 1); }}>Retry courses</button>
           </>
         )}
@@ -134,6 +149,11 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
             ))}
           </fieldset>
         ))}
+        {desktop.mode === 'brightspace' && courses.status === 'ready' && <button className="secondary" onClick={() => {
+          setSelectedCourse(undefined);
+          setCourses({ status: 'loading' });
+          setAttempt(attempt + 1);
+        }}>Refresh courses</button>}
       </section>
       {selectedCourse ? (
         <QuestionForm key={selectedCourse.courseId} desktop={desktop} reconnect={reconnect} course={selectedCourse} />
@@ -170,7 +190,7 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
       if (!current) return;
       if (result.ok) setDocuments({ status: 'ready', items: result.value });
       else if (result.error.code === 'session_expired') reconnect();
-      else setDocuments({ status: 'error' });
+      else setDocuments({ status: 'error', message: desktop.mode === 'brightspace' ? result.error.message : undefined });
     }).catch(() => { if (current) setDocuments({ status: 'error' }); });
     return () => { current = false; };
   }, [desktop, course.courseId, attempt, reconnect]);
@@ -178,11 +198,18 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
   const materials = documents.status === 'ready' ? documents.items : [];
   const hasPdf = materials.some((document) => document.supported);
   const selectedDocument = materials.find((document) => document.documentId === documentId && document.supported);
-  const canSubmit = hasPdf && (!documentId || !!selectedDocument);
+  const canSubmit = desktop.mode === 'fixture' && hasPdf && (!documentId || !!selectedDocument);
 
   function clearFeedback() {
     setFeedback('');
     setSubmission(undefined);
+  }
+
+  function refreshMaterials() {
+    setDocumentId('');
+    clearFeedback();
+    setDocuments({ status: 'loading' });
+    setAttempt(attempt + 1);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -229,10 +256,11 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
       {documents.status === 'loading' && <p role="status">Loading lecture materials…</p>}
       {documents.status === 'error' && (
         <>
-          <p role="alert">Could not load lecture materials.</p>
-          <button className="secondary" onClick={() => { setDocuments({ status: 'loading' }); setAttempt(attempt + 1); }}>Retry materials</button>
+          <p role="alert">{documents.message ?? 'Could not load lecture materials.'}</p>
+          <button className="secondary" onClick={refreshMaterials}>Retry materials</button>
         </>
       )}
+      {desktop.mode === 'brightspace' && documents.status === 'ready' && <button className="secondary" onClick={refreshMaterials}>Refresh materials</button>}
       <form onSubmit={submit} noValidate>
         <label htmlFor="lecture">Lecture <span>(optional)</span></label>
         <select id="lecture" value={documentId} disabled={!hasPdf || sending}
@@ -253,7 +281,9 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
           onChange={(event) => { setQuestion(event.target.value); setValidation(''); clearFeedback(); }} />
         <p id="question-limit" className="hint">Use up to {QUESTION_MAX_LENGTH} characters.</p>
         {validation && <p id="question-error" role="alert">{validation}</p>}
-        <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>{sending ? 'Submitting…' : 'Submit question'}</button>
+        {desktop.mode === 'fixture' ? (
+          <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>{sending ? 'Submitting…' : 'Submit question'}</button>
+        ) : <p className="hint">Question submission will be available when source preview is connected.</p>}
       </form>
       {feedback && <p className="feedback" role="alert">{feedback}</p>}
       <div className="submission" role="status">

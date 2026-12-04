@@ -29,6 +29,8 @@ h2 { font-size: 1.25rem; letter-spacing: -0.02em; margin-bottom: 0.75rem; }
 .workspace { display: grid; grid-template-columns: minmax(13rem, 0.85fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
 .courses, .question-panel, .connection-panel { padding: 1.4rem; border: 1px solid var(--border); border-radius: 0.8rem; background: white; }
 .connection-panel { max-width: 36rem; }
+.connection-panel button + button { margin-inline-start: 0.5rem; }
+.courses > fieldset + button, .question-panel > button { margin-block: 0.5rem; }
 .chosen-course, .hint, form label span { color: var(--muted); }
 
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }

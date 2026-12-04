@@ -1,15 +1,21 @@
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { app, BrowserWindow, net, protocol, session } from 'electron';
+import { createDesktopBrightspaceClient } from '@cunyanimate/brightspace/electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspaceChannels } from '../shared/desktop';
+import { FIXTURE_RENDERER_ARGUMENT } from '../shared/desktop';
 import { runBrightspaceSmoke } from './brightspace-smoke';
+import { createBrightspaceWorkspace } from './brightspace-workspace';
+import { checkBrightspaceBrowsing, createBrowsingFixture } from './browsing-smoke';
 import { checkFixtureScreen, recordQuestionSubmissions } from './smoke';
 import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
+import { registerWorkspaceHandlers } from './workspace-ipc';
 
 const appOrigin = 'cunyanimate://desktop';
 const appUrl = `${appOrigin}/index.html`;
 const smoke = process.argv.includes('--smoke');
 const brightspaceSmoke = process.argv.includes('--brightspace-smoke');
+const browsingSmoke = process.argv.find((argument) => argument.startsWith('--browsing-smoke='))?.split('=')[1];
+const useFixture = smoke || process.argv.some((argument) => argument.startsWith('--workspace-fixture='));
 let mainWindow: BrowserWindow | null = null;
 const rendererFiles = new Map(
   ['index.html', 'index.js', 'index.css'].map((file) => [
@@ -19,15 +25,15 @@ const rendererFiles = new Map(
 );
 
 const scenario = workspaceScenario();
-const fixture = createFixtureWorkspace(scenario);
-const recorded = smoke ? recordQuestionSubmissions(fixture) : undefined;
-const workspace = recorded?.adapter ?? fixture;
+const fixture = useFixture ? createFixtureWorkspace(scenario) : undefined;
+const recorded = smoke && fixture ? recordQuestionSubmissions(fixture) : undefined;
+const browsingFixture = browsingSmoke ? createBrowsingFixture(browsingSmoke === 'restore') : undefined;
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'cunyanimate', privileges: { standard: true, secure: true } },
 ]);
 
-if ((smoke || brightspaceSmoke) && process.env.CUNYANIMATE_SMOKE_PROFILE) {
+if ((smoke || brightspaceSmoke || browsingSmoke) && process.env.CUNYANIMATE_SMOKE_PROFILE) {
   app.setPath('userData', process.env.CUNYANIMATE_SMOKE_PROFILE);
 }
 
@@ -48,6 +54,7 @@ async function openDesktop(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: useFixture ? [FIXTURE_RENDERER_ARGUMENT] : [],
     },
   });
   mainWindow = window;
@@ -62,6 +69,10 @@ async function openDesktop(): Promise<void> {
   if (recorded) {
     await checkFixtureScreen(window.webContents, scenario, recorded.requests);
     console.log(`Desktop workspace smoke passed: ${scenario}`);
+    window.close();
+  } else if (browsingFixture) {
+    await checkBrightspaceBrowsing(window.webContents, browsingFixture, browsingSmoke === 'restore');
+    console.log(`Brightspace browsing smoke passed: ${browsingSmoke}`);
     window.close();
   } else {
     window.show();
@@ -87,22 +98,14 @@ void app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
-  function handle<Args extends unknown[]>(channel: string, action: (...args: Args) => unknown) {
-    ipcMain.handle(channel, (event, ...args: Args) => {
-      const sender = event.senderFrame;
-      if (event.sender !== mainWindow?.webContents || !sender || sender !== event.sender.mainFrame || sender.url !== appUrl) {
-        throw new Error('Unrecognized desktop renderer.');
-      }
-      return action(...args);
-    });
-  }
-
-  handle(workspaceChannels.getConnectionState, workspace.getConnectionState);
-  handle(workspaceChannels.connect, workspace.connect);
-  handle(workspaceChannels.disconnect, workspace.disconnect);
-  handle(workspaceChannels.listCourses, workspace.listCourses);
-  handle(workspaceChannels.listDocuments, workspace.listDocuments);
-  handle(workspaceChannels.submitQuestion, workspace.submitQuestion);
+  const workspace = recorded?.adapter ?? fixture ?? createBrightspaceWorkspace(browsingFixture?.client ?? createDesktopBrightspaceClient({
+    lpVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LP_VERSION,
+    leVersion: process.env.CUNYANIMATE_BRIGHTSPACE_LE_VERSION,
+  }));
+  registerWorkspaceHandlers(workspace, (event) => {
+    const sender = event.senderFrame;
+    return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;
+  });
 
   app.on('activate', () => {
     if (!mainWindow) void openDesktop().catch(fail);
@@ -111,5 +114,5 @@ void app.whenReady().then(async () => {
 }).catch(fail);
 
 app.on('window-all-closed', () => {
-  if (!brightspaceSmoke && (smoke || process.platform !== 'darwin')) app.quit();
+  if (!brightspaceSmoke && (smoke || browsingSmoke || process.platform !== 'darwin')) app.quit();
 });
