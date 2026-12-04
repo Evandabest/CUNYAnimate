@@ -1,0 +1,16 @@
+{
+  "contract_version": "1.0.0",
+  "preview_id": "fixture-preview",
+  "account_id": "fixture-account",
+  "course_id": "fixture-course",
+  "question": "How do push and pop change a stack?",
+  "approved_at": "2030-01-01T00:00:00Z",
+  "excerpts": [
+    {
+      "document_id": "synthetic-stack-notes",
+      "source_revision": "fixture-v1",
+      "page": 1,
+      "text": "A stack is last in, first out. Push adds an item to the top of the stack, and pop removes the top item. Starting with an empty stack, push A and then pop to remove A and leave the stack empty."
+    }
+  ]
+}
