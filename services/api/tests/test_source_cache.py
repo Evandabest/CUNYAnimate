@@ -42,7 +42,7 @@ def test_clear_is_account_scoped_and_preserves_saved_media(client, config):
     old_a = preview(client).get_json()["preview_id"]
     old_b = preview(client, scope="scope-2").get_json()["preview_id"]
     media = Path(config.app_data_dir) / "media" / "published-fixture.mp4"
-    media.parent.mkdir()
+    media.parent.mkdir(exist_ok=True)
     media.write_bytes(b"synthetic published media")
     assert codes(cache(client, action="clear", account_id="acct-2")) == (400, "invalid_request")
     assert cache(client, action="clear").status_code == 200

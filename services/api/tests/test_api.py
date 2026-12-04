@@ -24,7 +24,7 @@ def assert_error_shape(resp, status, code):
 def test_health_ready_fields_only(client):
     resp = client.get("/v1/health")
     assert resp.status_code == 200
-    assert resp.get_json() == {"status": "ready", "contract_version": "1.0.0", "schema_version": 3}
+    assert resp.get_json() == {"status": "ready", "contract_version": "1.0.0", "schema_version": 4}
     assert resp.headers["X-Request-ID"]
 
 
@@ -101,8 +101,8 @@ def test_restart_reuses_database(config):
     create_app(config)
     first = _seed_rows(config.db_path)
     app2 = create_app(config)
-    assert _seed_rows(config.db_path) == first == ([(1,), (2,), (3,)], [("seed", "v1")])
-    assert app2.test_client().get("/v1/health").get_json()["schema_version"] == 3
+    assert _seed_rows(config.db_path) == first == ([(1,), (2,), (3,), (4,)], [("seed", "v1")])
+    assert app2.test_client().get("/v1/health").get_json()["schema_version"] == 4
 
 
 def test_concurrent_migrations_single_version(tmp_path):
@@ -123,8 +123,8 @@ def test_concurrent_migrations_single_version(tmp_path):
     for t in threads:
         t.join()
     assert not errors
-    assert results == [3] * 4
-    assert _seed_rows(db_path) == ([(1,), (2,), (3,)], [("seed", "v1")])
+    assert results == [4] * 4
+    assert _seed_rows(db_path) == ([(1,), (2,), (3,), (4,)], [("seed", "v1")])
 
 
 def test_default_app_data_dir_env_override(monkeypatch, tmp_path):
