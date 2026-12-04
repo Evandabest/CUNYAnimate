@@ -2,9 +2,7 @@
 
 [Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
 
-Use the fixture-tested Wave 04 commit `0280791d05e60e5bc25ef420d2abb16aae5907c7` as the baseline. The SQLite schema 3-to-4 upgrade passed with an indexed synthetic PDF. The [Wave 04 verification record](../wave-04-end-to-end-mvp/SMOKE_TEST.md) lists the tests and remaining recovery limits.
-
-Complete the desktop job and library integration and connect the production generation worker before qualifying an installer or measuring end-to-end generation. Then rerun the Wave 04 desktop exit check with a fresh profile and an upgraded profile. Installer preparation, pilot consent work, and fixture checks can proceed in parallel.
+Start Wave 05 ticket branches from the current `integration/mvp` tip after this handoff lands. The Wave 04 checkpoint reached `main` at `8fd4109`. Use `0280791d05e60e5bc25ef420d2abb16aae5907c7` to reproduce the Wave 04 fixture results, including the SQLite schema 3-to-4 upgrade with an indexed synthetic PDF. The [Wave 04 verification record](../wave-04-end-to-end-mvp/SMOKE_TEST.md) describes what passed and which checks remain open.
 
 ## Tickets
 
@@ -17,10 +15,10 @@ Complete the desktop job and library integration and connect the production gene
 
 ## Execution sequence
 
-1. Use the Wave 04 build to develop the installer, prepare permitted access and consent, run the regression suite, and benchmark lesson quality and cost in parallel.
-2. Merge Wave 05. Build the installer from the exact integration SHA and run it on a clean machine or VM for the pilot OS. Repeat the relevant end-to-end and recovery tests on that installer.
-3. Run an authorized live smoke test when access is available. Compare actual data sent to external services, if any, with the approved pilot disclosure.
-4. Record the candidate SHA, installer checksum, platform, provider and renderer settings, observed benchmarks, and pilot thresholds. Hand off the exact installer and approved session protocol when the live gate passes.
+1. Close the remaining Wave 04 wiring. CA-501 connects desktop approval, job controls, and library playback to Flask. CA-504 connects planning, speech synthesis, and rendering to the job manager. CA-503 verifies the handoffs and recovery on the combined build. Packaging preparation, fixture regression work, and CA-502 access and consent preparation can proceed in parallel.
+2. On the combined build, run the page-3 stack lesson from review through captioned playback, restart, and deletion. Repeat with fresh and upgraded synthetic profiles before qualifying the installer or starting end-to-end benchmarks.
+3. Build the installer from the final Wave 05 integration SHA. Repeat the applicable workflow and recovery checks on a clean machine or VM for the pilot OS. Record the candidate SHA, installer checksum, platform, provider and renderer settings, and measured pilot thresholds.
+4. When authorized access is available, run the live smoke on that installer and compare actual provider requests with the approved disclosure. Hand off the exact installer and approved session protocol when the live gate passes.
 
 ## Milestone exit check
 

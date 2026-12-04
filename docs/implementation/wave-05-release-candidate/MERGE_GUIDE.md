@@ -2,16 +2,16 @@
 
 [Wave 05 milestone](README.md) · [Shared release candidate procedure](../../../MERGE_GUIDE.md#capture-and-test-the-release-candidate)
 
-Use the fixture-tested Wave 04 SHA in the [handoff](README.md). Close the desktop and worker integration gaps and pass the Wave 04 end-to-end check before qualifying a candidate. Run ticket checks on interim builds, then package one candidate from the final Wave 05 integration commit. Repeat the packaged checks on that exact installer and record the configuration qualified for the pilot.
+Use the starting point and ownership in the [Wave 05 handoff](README.md). Merge tickets in ID order. CA-501 can verify desktop behavior with the CA-403 fixture worker, and CA-503 can verify service behavior with deterministic provider fixtures. Once CA-504 lands, rerun the desktop and service checks through the production worker adapter with synthetic inputs. Package the final Wave 05 integration commit after the combined check passes.
 
 ## Merge order and checks
 
 | Ticket | Integration check to run for this ticket |
 | --- | --- |
-| [CA-501 Desktop installer](CA-501.md) | Build and install using the documented commands. On a clean machine or VM, launch, relaunch, and uninstall. Confirm the packaged app can find its local service and render dependencies. |
-| [CA-502 Brightspace access and consent](CA-502.md) | Review the recorded access, material-use permissions, consent process, and any cloud provider disclosures. Verify sign-out and data controls against the candidate configuration. |
-| [CA-503 Security and reliability checks](CA-503.md) | Run the regression checks on the packaged candidate. Cover loopback authentication, account isolation, stale evidence, job recovery, and cleanup. Inspect diagnostic events for accidental prompt, credential, or excerpt logging. |
-| [CA-504 Quality, cost, and latency targets](CA-504.md) | Use the Wave 04 toolkit-only timing as an isolated render measurement. Establish the end-to-end baseline after wiring the production worker and desktop. Run a representative lesson on the candidate and record any divergence. |
+| [CA-501 Desktop installer](CA-501.md) | Verify approval creates a scoped job, the library plays the completed fixture with WebVTT captions, and cancel, retry, and delete work. Repeat on the final installer with the production worker adapter. |
+| [CA-502 Brightspace access and consent](CA-502.md) | Review the access, material-use permissions, and consent records. Check logout and cache controls with fixtures and compare the approved disclosure with the final candidate settings. |
+| [CA-503 Security and reliability checks](CA-503.md) | Verify schema 3-to-4 migration, job and scope recovery, and media publication on fresh and upgraded profiles. Repeat the applicable regressions on the final installer. |
+| [CA-504 Quality, cost, and latency targets](CA-504.md) | Verify the production worker returns validated artifacts under the job workspace and that the service publishes the result. Measure submission-to-playable latency after the combined check. |
 
 ## Watch for
 
@@ -22,6 +22,7 @@ Use the fixture-tested Wave 04 SHA in the [handoff](README.md). Close the deskto
 
 ## Combined check and handoff
 
-- [ ] Install the final candidate in a clean environment. Run the permitted Brightspace-to-video flow and the packaged regression checks. If authorized access is pending, record the fixture result and leave the live check open.
+- [ ] Run the combined page-3 workflow with fresh and schema-3 profiles. Check replay after restart, keyboard captions, deletion, stale source approval, cancellation, and account switching during a job.
+- [ ] Run the packaged regression checks in a clean environment. Record the synthetic workflow result and the authorized Brightspace-to-video result independently. Leave the live check open while access is pending.
 - [ ] Record the SHA, installer checksum, signing status, supported OS, provider configuration, quality and performance thresholds, and remaining blockers.
 - [ ] Share the exact installer and approved pilot protocol for [Wave 06](../wave-06-pilot/README.md). Start live participant sessions after the required approvals and consent procedures are in place.
