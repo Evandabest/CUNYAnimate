@@ -2,7 +2,7 @@
 
 [Wave 04 milestone](README.md) · [Shared merge procedure](../../../MERGE_GUIDE.md#merge-a-wave)
 
-Start from the verified Wave 03 SHA. This is the first wave where the full student workflow is available. The fragile boundary is between the desktop, the persistent job state in Flask, and the worker’s output files. Run the combined checks with a fresh profile and with synthetic data from the previous wave.
+Start from the verified Wave 03 SHA. This is the first wave where the full student workflow is available. The fragile boundary is between the desktop, the persistent job state in Flask, and the worker’s output files. Run the combined checks with a fresh profile and with a Wave 03 schema-version-3 database containing a synthetic indexed PDF. See the [Wave 03 verification record](../wave-03-grounding-and-rendering/SMOKE_TEST.md) for the baseline.
 
 ## Merge order and checks
 
@@ -23,6 +23,7 @@ Start from the verified Wave 03 SHA. This is the first wave where the full stude
 
 ## Combined check and handoff
 
-- [ ] Approve a source preview, generate a video, confirm captions and the exact source page, replay it after restart, then delete it. Exercise the same path using keyboard controls.
+- [ ] Use the Wave 03 synthetic stack lesson with its source excerpt on physical PDF page 3. Sync it, approve the preview, generate a video, confirm captions and the source revision and page, replay it after restart, then delete it. Exercise the same path using keyboard controls.
 - [ ] Repeat with an expired session, a stale preview, an interrupted render, a canceled job, and an account switch. Record the visible message and final stored state for each case.
+- [ ] Record live Brightspace, OpenAI, and Azure Speech results separately when authorized access and credentials are available.
 - [ ] Record the verified SHA, migration status, and any known recovery limitations for [Wave 05](../wave-05-release-candidate/README.md).
