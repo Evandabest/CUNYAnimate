@@ -1,6 +1,6 @@
 # Wave 02 — Build the core components
 
-[Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md)
+[Implementation plan](../../../IMPLEMENTATION_PLAN.md) · [Wave merge guide](MERGE_GUIDE.md) · [Integration verification](SMOKE_TEST.md)
 
 Start from the verified integration commit for [Wave 1](../wave-01-foundation/README.md). The four tickets below can run in parallel.
 
