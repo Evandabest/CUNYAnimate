@@ -26,4 +26,4 @@ Start from the verified Wave 03 SHA. This is the first wave where the full stude
 - [ ] Use the Wave 03 synthetic stack lesson with its source excerpt on physical PDF page 3. Sync it, approve the preview, generate a video, confirm captions and the source revision and page, replay it after restart, then delete it. Exercise the same path using keyboard controls.
 - [ ] Repeat with an expired session, a stale preview, an interrupted render, a canceled job, and an account switch. Record the visible message and final stored state for each case.
 - [ ] Record live Brightspace, OpenAI, and Azure Speech results separately when authorized access and credentials are available.
-- [ ] Record the verified SHA, migration status, and any known recovery limitations for [Wave 05](../wave-05-release-candidate/README.md).
+- [x] Record the fixture-tested SHA, migration status, and open recovery and desktop checks for [Wave 05](../wave-05-release-candidate/README.md). See the [Wave 04 verification record](SMOKE_TEST.md).
