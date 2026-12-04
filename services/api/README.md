@@ -33,14 +33,14 @@ Outside the repo: `~/Library/Application Support/CUNYAnimate-dev` on macOS, `$XD
 
 ## Routes
 
-`GET /v1/health` (no auth), `GET /v1/fixture/ping` (auth), `POST /v1/account-scope` (auth) and `POST /v1/documents` (auth plus account scope; see `packages/contracts/README.md`). PDF limits (`max_pdf_bytes`, `max_pdf_pages`, `chunk_chars`) are `AppConfig` fields. All errors use the versioned JSON error shape.
+`GET /v1/health` (no auth), `GET /v1/fixture/ping` (auth), `POST /v1/account-scope` (auth) and `POST /v1/documents` and `POST /v1/previews` (auth plus account scope; see `packages/contracts/README.md`). PDF limits (`max_pdf_bytes`, `max_pdf_pages`, `chunk_chars`) are `AppConfig` fields. All errors use the versioned JSON error shape.
 
 ## Check
 
 From the repo root:
 
 ```bash
-bash scripts/check-ca203.sh
+bash scripts/check-ca303.sh
 ```
 
 This runs the full pytest suite from a fresh virtual environment and the TypeScript contract check. `scripts/check-ca103.sh` still works.
