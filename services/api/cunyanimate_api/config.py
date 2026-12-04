@@ -38,6 +38,9 @@ class AppConfig:
     app_data_dir: Path
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
+    max_pdf_bytes: int = 25 * 1024 * 1024
+    max_pdf_pages: int = 300
+    chunk_chars: int = 1200
 
     def __post_init__(self) -> None:
         if self.host not in LOOPBACK_HOSTS:
@@ -46,6 +49,9 @@ class AppConfig:
             )
         if not isinstance(self.port, int) or not 0 <= self.port <= 65535:
             raise ConfigError("port must be an integer between 0 and 65535")
+        for name in ("max_pdf_bytes", "max_pdf_pages", "chunk_chars"):
+            if not isinstance(getattr(self, name), int) or getattr(self, name) < 1:
+                raise ConfigError(f"{name} must be a positive integer")
         if not self.local_token:
             raise ConfigError("local_token must not be empty")
         object.__setattr__(self, "app_data_dir", Path(self.app_data_dir))
