@@ -1,0 +1,8 @@
+{
+  "contract_version": "1.0.0",
+  "job_id": "job-0001",
+  "state": "canceled",
+  "stage": "synthesis",
+  "attempt": 1,
+  "updated_at": "2030-01-01T00:00:00Z"
+}

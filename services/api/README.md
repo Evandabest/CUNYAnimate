@@ -1,0 +1,46 @@
+# CUNYAnimate local API (Flask)
+
+Loopback-only service with SQLite storage. Contracts live in `packages/contracts`.
+
+## Setup from a fresh clone
+
+```bash
+cd services/api
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+```
+
+## Run
+
+```bash
+cd services/api
+.venv/bin/python -m cunyanimate_api
+```
+
+Binds to `127.0.0.1:8750` by default. Any non-loopback host is rejected at startup (allowed: `127.0.0.1`, `::1`, `localhost`).
+
+## Environment variables
+
+| Variable | Meaning |
+| --- | --- |
+| `CUNYANIMATE_LOCAL_TOKEN` | Per-launch credential. If absent, the run command generates one (never printed or logged). Clients send `Authorization: Bearer <token>`. Electron main will supply it through a private bootstrap channel in a later wave (CA-301/CA-401). |
+| `CUNYANIMATE_APP_DATA` | App-data directory override. |
+| `CUNYANIMATE_HOST`, `CUNYANIMATE_PORT` | Loopback host and port. |
+
+## Where app data lives
+
+Outside the repo: `~/Library/Application Support/CUNYAnimate-dev` on macOS, `$XDG_DATA_HOME/CUNYAnimate-dev` (default `~/.local/share/CUNYAnimate-dev`) elsewhere. The database is `cunyanimate.db` in that directory. Tests always use temporary directories. Migrations (`cunyanimate_api/migrations/`) run at startup in one `BEGIN IMMEDIATE` transaction, so repeated and concurrent starts are safe.
+
+## Routes
+
+`GET /v1/health` (no auth) and `GET /v1/fixture/ping` (auth). All errors use the versioned JSON error shape.
+
+## Check
+
+From the repo root:
+
+```bash
+bash scripts/check-ca103.sh
+```
+
+This runs the pytest suite and the TypeScript contract check.

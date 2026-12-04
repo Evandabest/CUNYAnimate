@@ -1,0 +1,6 @@
+{
+  "contract_version": "1.0.0",
+  "action": "activate",
+  "account_id": "acct-0001",
+  "scope_token": "scope-token-0001"
+}

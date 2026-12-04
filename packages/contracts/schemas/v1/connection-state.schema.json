@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cunyanimate.local/contracts/v1/connection-state.schema.json",
+  "title": "Brightspace connection state",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "state": {
+      "enum": [
+        "signed_out",
+        "signing_in",
+        "connected",
+        "session_expired",
+        "error"
+      ]
+    },
+    "account_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "error": {
+      "$ref": "https://cunyanimate.local/contracts/v1/service-error.schema.json#/properties/error"
+    }
+  },
+  "required": [
+    "contract_version",
+    "state",
+    "account_id",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

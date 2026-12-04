@@ -1,0 +1,13 @@
+{
+  "contract_version": "1.0.0",
+  "job_id": "job-0001",
+  "state": "failed",
+  "stage": "validation",
+  "attempt": 1,
+  "updated_at": "2030-01-01T00:00:00Z",
+  "error": {
+    "code": "render_failed",
+    "message": "Rendering did not finish.",
+    "request_id": "req-0002"
+  }
+}

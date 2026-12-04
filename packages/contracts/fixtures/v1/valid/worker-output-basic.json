@@ -1,0 +1,18 @@
+{
+  "contract_version": "1.0.0",
+  "job_id": "job-0001",
+  "artifacts": {
+    "video": {
+      "path": "out/video.mp4",
+      "duration_seconds": 42.5
+    },
+    "captions": {
+      "path": "out/captions.vtt",
+      "duration_seconds": 42.5
+    },
+    "source_metadata": {
+      "path": "out/sources.json"
+    }
+  },
+  "duration_seconds": 42.5
+}

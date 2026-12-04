@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cunyanimate.local/contracts/v1/job-status.schema.json",
+  "title": "Job status",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "canceled"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "planning",
+        "synthesis",
+        "rendering",
+        "validation",
+        null
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "error": {
+      "$ref": "https://cunyanimate.local/contracts/v1/service-error.schema.json#/properties/error"
+    }
+  },
+  "required": [
+    "contract_version",
+    "job_id",
+    "state",
+    "stage",
+    "attempt",
+    "updated_at"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "state": {
+        "const": "failed"
+      }
+    },
+    "required": [
+      "state"
+    ]
+  },
+  "then": {
+    "properties": {
+      "error": {
+        "type": "object"
+      }
+    },
+    "required": [
+      "error"
+    ]
+  }
+}

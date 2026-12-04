@@ -1,0 +1,95 @@
+{
+  "contract_version": "1.0.0",
+  "fixtures": [
+    {
+      "file": "invalid/job-status-failed-without-error.json",
+      "schema": "job-status",
+      "expected": "invalid"
+    },
+    {
+      "file": "invalid/job-status-unknown-state.json",
+      "schema": "job-status",
+      "expected": "invalid"
+    },
+    {
+      "file": "invalid/source-metadata-missing-revision.json",
+      "schema": "source-metadata",
+      "expected": "invalid"
+    },
+    {
+      "file": "invalid/worker-output-malformed.json",
+      "schema": "worker-output",
+      "expected": "invalid"
+    },
+    {
+      "file": "valid/account-scope-activate.json",
+      "schema": "account-scope",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/account-scope-invalidate.json",
+      "schema": "account-scope",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/approved-evidence-basic.json",
+      "schema": "approved-evidence",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/connection-state-connected.json",
+      "schema": "connection-state",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/connection-state-expired.json",
+      "schema": "connection-state",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/job-status-canceled.json",
+      "schema": "job-status",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/job-status-completed.json",
+      "schema": "job-status",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/job-status-failed.json",
+      "schema": "job-status",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/job-status-queued.json",
+      "schema": "job-status",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/job-status-running.json",
+      "schema": "job-status",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/preview-basic.json",
+      "schema": "preview",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/service-error-basic.json",
+      "schema": "service-error",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/source-metadata-basic.json",
+      "schema": "source-metadata",
+      "expected": "valid"
+    },
+    {
+      "file": "valid/worker-output-basic.json",
+      "schema": "worker-output",
+      "expected": "valid"
+    }
+  ]
+}
