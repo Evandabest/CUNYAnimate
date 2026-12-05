@@ -23,6 +23,7 @@ export function StudyPanel({ videoId, desktop, sourceName, openPage }: {
   const [kind, setKind] = useState<StudyKind>('notes');
   const [states, setStates] = useState<Record<StudyKind, State>>({ notes: { status: 'loading' }, quiz: { status: 'loading' } });
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const loadNotesPdf = useCallback(() => desktop.readNotesPdf(videoId), [desktop, videoId]);
 
   useEffect(() => {
     let live = true;
@@ -89,7 +90,7 @@ export function StudyPanel({ videoId, desktop, sourceName, openPage }: {
         {state.status === 'ready' && state.study.kind === 'notes' && (
           <Notes key={state.study.createdAt} notes={state.study.content} sourceName={sourceName} openPage={openPage}
             rewrite={() => void write('notes')} copyText={desktop.copyText}
-            loadPdf={state.study.hasPdf ? () => desktop.readNotesPdf(videoId) : undefined} />
+            loadPdf={state.study.hasPdf ? loadNotesPdf : undefined} />
         )}
         {state.status === 'ready' && state.study.kind === 'quiz' && (
           <Quiz key={state.study.createdAt} questions={state.study.content.questions} sourceName={sourceName}
@@ -115,8 +116,6 @@ function Notes({ notes, sourceName, openPage, rewrite, copyText, loadPdf }: {
 }) {
   const [copied, setCopied] = useState('');
   const [view, setView] = useState<'typeset' | 'text'>(loadPdf ? 'typeset' : 'text');
-  // A stable loader, so switching views does not fetch the PDF again.
-  const load = useCallback(() => loadPdf!(), []); // eslint-disable-line react-hooks/exhaustive-deps
   async function copy(text: string, what: string) {
     const result = await copyText(text).catch(() => undefined);
     setCopied(result?.ok ? `${what} copied.` : 'Could not copy. Select the notes and copy them instead.');
@@ -135,9 +134,12 @@ function Notes({ notes, sourceName, openPage, rewrite, copyText, loadPdf }: {
         <button type="button" className="secondary" onClick={rewrite}>Rewrite notes</button>
         <span role="status" className="hint">{copied}</span>
       </div>
-      {loadPdf && view === 'typeset' ? (
-        <div className="notes-pdf"><PdfFrame load={load} title={`${notes.title} (typeset notes)`} loadingText="Opening the typeset notes…" /></div>
-      ) : <NotesText notes={notes} sourceName={sourceName} openPage={openPage} />}
+      {loadPdf && (
+        <div className="notes-pdf" hidden={view !== 'typeset'}>
+          <PdfFrame load={loadPdf} title={`${notes.title} (typeset notes)`} loadingText="Opening the typeset notes…" />
+        </div>
+      )}
+      {view === 'text' && <NotesText notes={notes} sourceName={sourceName} openPage={openPage} />}
       {!loadPdf && notes.latex === null && <p className="hint">These notes have no typeset version. Rewrite them to typeset again.</p>}
     </article>
   );

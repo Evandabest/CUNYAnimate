@@ -24,7 +24,7 @@ const browsingSmoke = process.argv.find((argument) => argument.startsWith('--bro
 const useFixture = smoke || process.argv.some((argument) => argument.startsWith('--workspace-fixture='));
 let mainWindow: BrowserWindow | null = null;
 const rendererFiles = new Map(
-  ['index.html', 'index.js', 'index.css'].map((file) => [
+  ['index.html', 'index.js', 'index.css', 'libre-franklin.ttf'].map((file) => [
     `${appOrigin}/${file}`,
     pathToFileURL(join(__dirname, 'renderer', file)).href,
   ]),

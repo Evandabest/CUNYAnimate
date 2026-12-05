@@ -28,4 +28,6 @@ await Promise.all([
 await Promise.all([
   copyFile('src/renderer/index.html', 'dist/renderer/index.html'),
   copyFile('src/renderer/styles.css', 'dist/renderer/index.css'),
+  copyFile('src/renderer/fonts/libre-franklin.ttf', 'dist/renderer/libre-franklin.ttf'),
+  copyFile('src/renderer/fonts/libre-franklin-OFL.txt', 'dist/renderer/libre-franklin-OFL.txt'),
 ]);

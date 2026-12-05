@@ -1,5 +1,13 @@
 /* CUNYAnimate desktop (CA-714). One token system: CUNYfirst blue and gold, ink on a cool canvas,
    chalkboard green only where lessons play. */
+@font-face {
+  font-family: 'Libre Franklin';
+  src: url('./libre-franklin.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
 :root {
   --cuny-blue: #0033A1;        /* ssologin.cuny.edu --brand-blue */
   --cuny-blue-dark: #00267a;
@@ -18,8 +26,7 @@
   --ok: #1a7f37; --ok-bg: #eaf7ee;
   --bad: #b42318; --bad-bg: #fdecea;
   --r-sm: 6px; --r-md: 10px;
-  --serif: Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Libre Franklin', Arial, sans-serif;
   color: var(--ink);
   background: var(--canvas);
   font: 15px/1.55 var(--sans);
@@ -35,7 +42,7 @@ button, select, textarea, input { font: inherit; }
 .frame { width: min(76rem, 100% - 3rem); margin-inline: auto; }
 
 h1, h2, h3, h4, h5 { line-height: 1.2; margin: 0; color: var(--ink); }
-h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(1.75rem, 3.2vw, 2.4rem); letter-spacing: -0.01em; }
+h1 { font-weight: 700; font-size: clamp(1.75rem, 3.2vw, 2.4rem); letter-spacing: -0.01em; text-wrap: balance; }
 h2 { font-size: 1.3rem; letter-spacing: -0.01em; margin-bottom: 0.75rem; }
 h3 { font-size: 1.07rem; }
 h1:focus { outline: none; }
@@ -70,10 +77,10 @@ select:disabled { background: #eef1f6; color: var(--muted); }
 /* Top bar: CUNY blue with the gold rule. */
 .app-header { position: sticky; top: 0; z-index: 10; background: var(--cuny-blue); color: white; border-bottom: 3px solid var(--cuny-gold); }
 .header-content { display: flex; align-items: center; gap: 1rem; min-height: 3.6rem; padding-block: 0.4rem; }
-.wordmark { font-family: var(--serif); font-size: 1.25rem; font-weight: 700; white-space: nowrap; }
+.wordmark { font-size: 1.25rem; font-weight: 700; white-space: nowrap; }
 .header-slot { flex: 1 1 auto; min-width: 0; display: flex; }
 .course-switcher select { max-width: 30rem; min-height: 36px; padding-block: 0.3rem; background: rgba(255, 255, 255, 0.12); color: white;
-  border-color: rgba(255, 255, 255, 0.45); }
+  border-color: rgba(255, 255, 255, 0.55); }
 .course-switcher select option, .course-switcher select optgroup { color: var(--ink); background: white; }
 .connection { display: flex; align-items: center; gap: 0.75rem; margin-inline-start: auto; }
 .connection-status { font-size: 0.85rem; color: #dce5f7; white-space: nowrap; }
@@ -121,7 +128,7 @@ main { padding-block: clamp(1.5rem, 4vw, 2.5rem) 3rem; }
 .course-row:hover:not(:disabled) .course-title { color: var(--cuny-blue); }
 .course-row:disabled { background: var(--surface); color: var(--muted); }
 .course-code { grid-area: code; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cuny-blue); white-space: nowrap; }
-.course-title { grid-area: title; font-family: var(--serif); font-size: 1.12rem; font-weight: 600; }
+.course-title { grid-area: title; font-size: 1.12rem; font-weight: 600; }
 .course-details { grid-area: details; color: var(--muted); font-size: 0.87rem; }
 .course-count { grid-area: count; align-self: center; color: var(--muted); font-size: 0.87rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
@@ -156,7 +163,7 @@ main { padding-block: clamp(1.5rem, 4vw, 2.5rem) 3rem; }
 .source-preview ol { margin: 0 0 1rem; padding-inline-start: 1.4rem; }
 .source-preview li + li { margin-top: 0.9rem; }
 .source-preview blockquote { margin: 0.35rem 0 0.5rem; padding: 0.15rem 0 0.15rem 0.85rem; border-inline-start: 3px solid var(--line-strong);
-  white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--serif); }
+  white-space: pre-wrap; overflow-wrap: anywhere; }
 .job-progress { display: flex; align-items: center; gap: 0.75rem; margin-block: 0.4rem 0.75rem; max-width: 40rem; }
 .job-progress progress { flex: 1; height: 0.6rem; accent-color: var(--cuny-blue); }
 .job-progress span { min-width: 3ch; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -182,7 +189,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .lesson-list li.selected { background: var(--tint); border-radius: var(--r-sm); box-shadow: inset 3px 0 0 var(--cuny-blue); }
 .lesson-pick { display: grid; gap: 0.1rem; flex: 1 1 18rem; text-align: start; min-height: 44px; border: 0; background: transparent; color: inherit; font-weight: 400; }
 .lesson-pick:hover { background: transparent; }
-.lesson-pick strong { font-family: var(--serif); font-size: 1.05rem; color: var(--ink); }
+.lesson-pick strong { font-size: 1.05rem; color: var(--ink); }
 .lesson-pick:hover strong { color: var(--cuny-blue); }
 .lesson-confirm { display: flex; gap: 0.5rem; }
 .rename-lesson { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 1 20rem; align-items: center; }
@@ -229,7 +236,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .segmented button:hover { background: var(--tint); }
 .segmented button[aria-pressed='true'] { background: var(--cuny-blue); color: white; }
 .notes-text { max-width: 70ch; }
-.notes-text h4 { font-family: var(--serif); font-size: 1.3rem; margin: 0.25rem 0 0.5rem; }
+.notes-text h4 { font-size: 1.3rem; margin: 0.25rem 0 0.5rem; }
 .notes-text h5 { font-size: 1rem; margin: 1.1rem 0 0.35rem; }
 .notes-text li { margin: 0.25rem 0; }
 .cite { font-size: 0.85rem; white-space: nowrap; }
