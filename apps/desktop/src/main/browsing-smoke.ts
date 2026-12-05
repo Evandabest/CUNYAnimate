@@ -93,6 +93,8 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
 
   if (!restore) {
     await visible('.connection-status', 'Not signed in');
+    await visible('#connect-heading', 'Connect your CUNY account');
+    assert.equal(await run(`document.querySelector('.connection-panel').textContent.includes('Connect sample account')`), false);
     assert.deepEqual(await run(`Promise.all([
       window.desktop.connect('unexpected'), window.desktop.disconnect('unexpected'),
       window.desktop.getConnectionState('unexpected'), window.desktop.listCourses('unexpected'),
@@ -151,7 +153,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await until(() => run(`document.activeElement === document.querySelector('#question') &&
       document.querySelector('#question').value === 'What is replacementphrase?'`), 'focused regeneration draft');
     await click('button', 'Disconnect');
-    await visible('#connect-heading', 'Connect to browse courses');
+    await visible('#connect-heading', 'Connect your CUNY account');
     assert.equal(await run(`document.querySelector('#lesson-job-heading')`), null);
     return;
   }
@@ -192,7 +194,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   await click('button', 'Refresh materials');
   await until(() => fixture.documentRequests > previousRequests, 'the delayed connector request');
   await click('button', 'Disconnect');
-  await visible('#connect-heading', 'Connect to browse courses');
+  await visible('#connect-heading', 'Connect your CUNY account');
   await delay(850);
   assert.equal(await run(`document.querySelector('#lecture')`), null);
   assert.equal(await run(`window.desktop.getConnectionState().then(status => status.state)`), 'signed_out');

@@ -113,15 +113,16 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
       await key('Home', 'Home', 36);
       assert.equal(await run('document.activeElement.id'), 'course-tab-ask');
       await tab();
-      assert.equal(await run('document.activeElement.id'), 'lecture');
-      await tab();
       assert.equal(await run('document.activeElement.id'), 'question');
+      await tab();
+      assert.equal(await run('document.activeElement.id'), 'lecture');
       await tab();
       await space();
       await text('#question-error', 'Enter a study question.');
       assert.equal(await run('document.activeElement.id'), 'question');
       assert.equal(await run(`document.querySelector('#question').getAttribute('aria-invalid')`), 'true');
       await contents.debugger.sendCommand('Input.insertText', { text: '  How does a stack work?  ' });
+      await tab();
       await tab();
       await space();
       await text('.submission', 'Sample submission received');
@@ -157,7 +158,7 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     await text('.question-panel [role=status]', 'no supported lecture PDFs');
     assert.equal(await run(`document.querySelector('button[type=submit]').disabled`), true);
     await button('Disconnect');
-    await text('#connect-heading', 'Connect to browse courses');
+    await text('#connect-heading', 'Try CUNYAnimate');
     return;
   }
 

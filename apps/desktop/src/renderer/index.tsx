@@ -102,15 +102,18 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
           <ConnectedWorkspace key={connection.account_id} desktop={desktop} reconnect={reconnect} headerSlot={headerSlot} />
         ) : (
           <section className="connection-panel" aria-labelledby="connect-heading">
-            <h1 tabIndex={-1}>Turn your lecture PDFs into short lessons</h1>
-            <h2 id="connect-heading">{expired ? 'Session expired' : 'Connect to browse courses'}</h2>
+            <h1 id="connect-heading" tabIndex={-1}>
+              {expired ? 'Session expired' : fixture ? 'Try CUNYAnimate' : 'Connect your CUNY account'}
+            </h1>
             {expired ? (
-              <p role="alert">{fixture ? 'Your sample session expired. Reconnect to select a course and submit a question.' : 'Your Brightspace session expired. Sign in again to browse your courses.'}</p>
-            ) : connection?.error && <p role="alert">{connection.error.message}</p>}
-            {failed && <p role="alert">The connection could not be loaded. Try connecting again.</p>}
-            <p>{fixture ? 'Use a sample Brightspace account to choose a course and try a study question.'
-              : pending === 'sign-in' ? 'Complete CUNY sign-in in the Brightspace window.'
-              : 'Sign in with your CUNY account to browse your courses and available lecture PDFs.'}</p>
+              <p className="notice is-error" role="alert">{fixture ? 'Reconnect to return to the sample course.' : 'Sign in again to return to your courses.'}</p>
+            ) : (
+              <p className="lede">{fixture ? 'Explore a sample course and try a study question.'
+                : pending === 'sign-in' ? 'Complete sign-in and MFA in the Brightspace window.'
+                : 'Brightspace opens in a separate window for sign-in and MFA. Then you can browse your courses and start a lesson.'}</p>
+            )}
+            {!expired && connection?.error && <p className="notice is-error" role="alert">{connection.error.message}</p>}
+            {failed && <p className="notice is-error" role="alert">The connection could not be loaded. Try connecting again.</p>}
             <div className="form-actions">
               <button ref={connectButton} disabled={busy} onClick={() => updateConnection(desktop.connect, 'sign-in')}>
                 {fixture ? (expired ? 'Reconnect sample account' : 'Connect sample account') : (expired ? 'Sign in again' : 'Sign in to Brightspace')}
@@ -206,7 +209,7 @@ function ConnectedWorkspace({ desktop, reconnect, headerSlot }: WorkspaceProps &
   const counts = (id: string) => lessons.filter(lesson => lesson.courseId === id).length;
   const group = (status: Course['status']) => ready.filter(item => item.status === status && item.canAccess);
   const switcher = ready.length > 0 && headerSlot && createPortal(
-    <div className="course-switcher">
+    <div className="course-switcher select-control">
       <label htmlFor="course-switcher" className="visually-hidden">Course</label>
       <select id="course-switcher" value={courseId ?? ''} onChange={event => openCourse(event.target.value || undefined)}>
         <option value="">All courses</option>
@@ -437,8 +440,10 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, onRegenerate,
   }, [materialsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const materials = documents.status === 'ready' ? documents.items.filter(item => !gone.has(item.documentId)) : [];
-  const hasPdf = materials.some((document) => document.supported);
-  const selectedDocument = materials.find((document) => document.documentId === documentId && document.supported);
+  const lectures = materials.filter((document) => document.supported);
+  const unsupportedMaterials = materials.filter((document) => !document.supported);
+  const hasPdf = lectures.length > 0;
+  const selectedDocument = lectures.find((document) => document.documentId === documentId);
   // A live course-wide search can only find lectures already indexed on this device.
   const needsIndex = desktop.mode === 'brightspace' && !documentId && indexedIds.size === 0;
   const canSubmit = hasPdf && !needsIndex && (!documentId || !!selectedDocument);
@@ -545,7 +550,7 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, onRegenerate,
   return (
     <section className="question-panel" aria-labelledby="question-heading">
       <h2 id="question-heading">Ask a study question</h2>
-      <p className="lede">Ask about anything in this course. You’ll review the lecture passages it found before a lesson is made.</p>
+      <p className="lede">Review the matching lecture passages before generating a lesson.</p>
       {documents.status === 'loading' && <p role="status">Loading lecture materials…</p>}
       {documents.status === 'error' && (
         <div className="inline-alert">
@@ -554,35 +559,44 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, onRegenerate,
         </div>
       )}
       <form onSubmit={submit} noValidate className="ask-form">
-        <label htmlFor="lecture">Search in</label>
-        <select id="lecture" value={documentId} disabled={!hasPdf || sending}
-          onChange={(event) => { setDocumentId(event.target.value); clearFeedback(); }}>
-          <option value="">Entire course{desktop.mode === 'brightspace' ? ` (${indexedIds.size} downloaded ${indexedIds.size === 1 ? 'lecture' : 'lectures'})` : ''}</option>
-          {materials.map((document) => (
-            <option key={document.documentId} value={document.documentId} disabled={!document.supported}>
-              {document.title}{!document.supported ? ' (unsupported format)' : ''}
-            </option>
-          ))}
-        </select>
-        {documents.status === 'ready' && !hasPdf && (
-          <p role="status">This course has no supported lecture PDFs. Choose another course to ask a question.</p>
-        )}
         <label htmlFor="question">Your question</label>
-        <textarea id="question" ref={textarea} rows={5} value={question}
-          placeholder="For example: How do I build a DFA that accepts binary numbers divisible by 3?"
+        <textarea id="question" name="question" ref={textarea} rows={4} value={question}
+          placeholder="For example, can you walk me through how this method works?"
           readOnly={sending} aria-invalid={!!validation} aria-describedby={validation ? 'question-error' : undefined}
           onChange={(event) => { setQuestion(event.target.value); setValidation(''); clearFeedback(); }} />
         {validation && <p id="question-error" role="alert">{validation}</p>}
+        <div className="ask-source-row">
+          <div className="ask-source-field">
+            <label htmlFor="lecture">Search sources in</label>
+            <div className="select-control">
+              <select id="lecture" name="lecture" value={documentId} disabled={!hasPdf || sending}
+                onChange={(event) => { setDocumentId(event.target.value); clearFeedback(); }}>
+                <option value="">Entire course{desktop.mode === 'brightspace' ? ` · ${indexedIds.size} downloaded ${indexedIds.size === 1 ? 'lecture' : 'lectures'}` : ''}</option>
+                {hasPdf && (
+                  <optgroup label="Lecture PDFs">
+                    {lectures.map(document => <option key={document.documentId} value={document.documentId}>{document.title}</option>)}
+                  </optgroup>
+                )}
+                {unsupportedMaterials.length > 0 && (
+                  <optgroup label="Unsupported materials">
+                    {unsupportedMaterials.map(document => <option key={document.documentId} value={document.documentId} disabled>{document.title}</option>)}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+          </div>
+          <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>
+            {sending ? 'Reviewing sources…' : desktop.mode === 'fixture' ? 'Submit question' : 'Review sources'}
+          </button>
+        </div>
+        {documents.status === 'ready' && !hasPdf && (
+          <p role="status">This course has no supported lecture PDFs. Choose another course to ask a question.</p>
+        )}
         {hasPdf && needsIndex && (
           <p className="hint" role="status">
             Choose one lecture, or <button type="button" className="link-button" onClick={openMaterials}>download lectures in Materials</button> to search the entire course.
           </p>
         )}
-        <div className="form-actions">
-          <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>
-            {sending ? 'Reviewing sources…' : desktop.mode === 'fixture' ? 'Submit question' : 'Review sources'}
-          </button>
-        </div>
       </form>
       {feedback && <p className="feedback" role="alert">{feedback}</p>}
       <div className="submission" role="status">
