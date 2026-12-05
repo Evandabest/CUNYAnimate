@@ -113,7 +113,21 @@ Use unique scene IDs and unique narration cue IDs with 1–40 lowercase ASCII le
 or hyphens, starting with a letter or digit. Each visual references a cue from its own scene.
 Use short visual labels (60 characters), up to six diagram labels, and worked-step expressions up to
 140 characters with step numbers from 1 to {MAX_SCENES}. Each scene cites 1–{MAX_CITATIONS_PER_SCENE}
-distinct source_id values copied from the passages that support the explanation in that scene."""
+distinct source_id values copied from the passages that support the explanation in that scene.
+
+Consistency rules (the board and the narration are one explanation):
+- Before writing scenes, fix one glossary: every state name, symbol, variable and term, defined once.
+  Use the course's own notation from the excerpts when it has one. Reuse each name verbatim in every
+  scene, label, expression and narration cue; never rename or re-number something midway.
+- A fact shown on a board must match what the narration says at that cue and every earlier board.
+  For example, if q0 is the accepting state in one scene, no later scene may call another state accepting.
+- Work every example step by step and check each value (arithmetic, remainders, transitions, outputs)
+  before returning. A worked step's expression shows the actual computation and its correct result.
+- Each visual must show what its narration cue is saying while that cue is spoken.
+- Keep labels short (about 40 characters) so they fit their boxes: name the idea, let narration explain.
+- State-transition actions are short (about 30 characters): the input or rule, not a sentence.
+- Do not introduce facts, examples or terms that the excerpts do not support.
+Finally, reread the whole storyboard against the excerpts and the glossary and fix any mismatch."""
 
 
 @dataclass(frozen=True)

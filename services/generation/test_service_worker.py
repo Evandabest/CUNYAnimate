@@ -196,3 +196,11 @@ def test_board_text_is_fitted_inside_boxes_and_above_arrows(tmp_path):
     finally:
         chrome.close()
     assert overlaps == []
+
+
+def test_planner_instructions_require_consistent_notation_and_checked_steps():
+    # CA-704: reviewers saw q2 called accepting in one scene and q0 in the next.
+    from services.generation.ca204.openai_planner import _instructions
+    text = _instructions(OutputBudget())
+    for rule in ("glossary", "verbatim", "check each value", "reread the whole storyboard", "about 40 characters"):
+        assert rule in text
