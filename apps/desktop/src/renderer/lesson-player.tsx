@@ -257,18 +257,15 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
 
   return (
     <section className="lesson-library" aria-labelledby="lessons-heading">
-      {!empty && (
-        <div className="lesson-library-header">
-          <h2 id="lessons-heading">{courseId ? 'Lessons' : 'My lessons'}</h2>
-          <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>Refresh lessons</button>
-        </div>
-      )}
+      <div className="lesson-library-header">
+        <h2 id="lessons-heading">{courseId ? 'Lessons' : 'My lessons'}</h2>
+        <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>Refresh lessons</button>
+      </div>
       {library.status === 'loading' && <p role="status">Loading your lessons…</p>}
       {library.status === 'error' && <p role="alert">{library.message}</p>}
       {empty && (
         <div className="lesson-empty">
-          <h2 id="lessons-heading">No lessons yet</h2>
-          <p>Ask a question to make your first lesson.</p>
+          <p>No lessons yet. Ask a question, review the sources and approve them to make one.</p>
           {onAsk && <button type="button" onClick={onAsk}>Ask a question</button>}
         </div>
       )}

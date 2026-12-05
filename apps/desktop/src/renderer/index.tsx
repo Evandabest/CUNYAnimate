@@ -26,6 +26,7 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
   const [connection, setConnection] = useState<ConnectionState>();
   const [pending, setPending] = useState<PendingConnection | null>('refresh');
   const [failed, setFailed] = useState(false);
+  const [materialsAccessDenied, setMaterialsAccessDenied] = useState(false);
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const connectButton = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef(false);
@@ -77,8 +78,12 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
     void changeConnection(action, kind);
   }
 
-  const status = pending === 'sign-in' ? 'Waiting for sign-in…' : busy ? 'Updating connection…'
-    : connected ? (fixture ? 'Sample account connected' : 'Brightspace connected') : 'Not signed in';
+  const status = pending === 'sign-in' ? 'Waiting for sign-in…'
+    : busy ? 'Updating connection…'
+    : !connected ? 'Not signed in'
+    : materialsAccessDenied ? 'Materials access denied'
+    : fixture ? 'Sample account connected' : 'Brightspace connected';
+  const statusClass = !busy && connected ? (materialsAccessDenied ? 'is-warning' : 'is-connected') : '';
 
   return (
     <>
@@ -87,7 +92,7 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
           <span className="wordmark">CUNYAnimate</span>
           <div className="header-slot" ref={setHeaderSlot} />
           <div className="connection">
-            <span role="status" className={`connection-status ${connected ? 'is-connected' : ''}`}>{status}</span>
+            <span role="status" className={`connection-status ${statusClass}`}>{status}</span>
             {connected && (
               <Menu label="Account" className="account-menu">
                 {!fixture && <button type="button" disabled={busy} onClick={() => updateConnection(desktop.connect, 'sign-in')}>Sign in again</button>}
@@ -99,7 +104,8 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
       </header>
       <main className="frame">
         {connected ? (
-          <ConnectedWorkspace key={connection.account_id} desktop={desktop} reconnect={reconnect} headerSlot={headerSlot} />
+          <ConnectedWorkspace key={connection.account_id} desktop={desktop} reconnect={reconnect} headerSlot={headerSlot}
+            onMaterialsAccessDenied={setMaterialsAccessDenied} />
         ) : (
           <section className="connection-panel" aria-labelledby="connect-heading">
             <h1 id="connect-heading" tabIndex={-1}>
@@ -141,7 +147,10 @@ function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
-function ConnectedWorkspace({ desktop, reconnect, headerSlot }: WorkspaceProps & { headerSlot: HTMLElement | null }) {
+function ConnectedWorkspace({ desktop, reconnect, headerSlot, onMaterialsAccessDenied }: WorkspaceProps & {
+  headerSlot: HTMLElement | null;
+  onMaterialsAccessDenied: (denied: boolean) => void;
+}) {
   const [courses, setCourses] = useState<LoadState<Course>>({ status: 'loading' });
   const [courseId, setCourseId] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -227,6 +236,7 @@ function ConnectedWorkspace({ desktop, reconnect, headerSlot }: WorkspaceProps &
       {notice && <p className={`notice ${notice.error ? 'is-error' : ''}`} role={notice.error ? 'alert' : 'status'}>{notice.message}</p>}
       {course ? (
         <CourseView key={course.courseId} desktop={desktop} reconnect={reconnect} course={course}
+          onMaterialsAccessDenied={onMaterialsAccessDenied}
           lessonsVersion={lessonsVersion} onLessonReady={lessonReady} lessonCount={counts(course.courseId)}
           onLessons={setLessons} draft={draft} courseTitle={courseTitle}
           onRegenerate={lesson => setDraft(previous => ({ id: (previous?.id ?? 0) + 1, question: lesson.question }))}
@@ -297,7 +307,7 @@ function ConnectedWorkspace({ desktop, reconnect, headerSlot }: WorkspaceProps &
   );
 }
 
-function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady, lessonCount, onLessons, draft, courseTitle, onRegenerate, onBack }: WorkspaceProps & {
+function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady, lessonCount, onLessons, draft, courseTitle, onRegenerate, onBack, onMaterialsAccessDenied }: WorkspaceProps & {
   course: Course;
   lessonsVersion: number;
   onLessonReady: () => void;
@@ -307,6 +317,7 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
   courseTitle: (courseId: string) => string | undefined;
   onRegenerate: (lesson: LessonVideo) => void;
   onBack: () => void;
+  onMaterialsAccessDenied: (denied: boolean) => void;
 }) {
   const [tab, setTab] = useState<CourseTab>('ask');
   const [documents, setDocuments] = useState<LoadState<CourseDocument>>({ status: 'loading' });
@@ -318,6 +329,7 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
   const live = desktop.mode === 'brightspace';
 
   useEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => () => onMaterialsAccessDenied(false), [onMaterialsAccessDenied]);
 
   function regenerateLesson(lesson: LessonVideo) {
     setTab('ask');
@@ -328,12 +340,18 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
     let current = true;
     void desktop.listDocuments(course.courseId).then((result) => {
       if (!current) return;
-      if (result.ok) setDocuments({ status: 'ready', items: result.value });
-      else if (result.error.code === 'session_expired') reconnect();
-      else setDocuments({ status: 'error', message: live ? result.error.message : undefined });
+      if (result.ok) {
+        setDocuments({ status: 'ready', items: result.value });
+        onMaterialsAccessDenied(false);
+      } else if (result.error.code === 'session_expired') {
+        reconnect();
+      } else {
+        if (result.error.code === 'access_denied') onMaterialsAccessDenied(true);
+        setDocuments({ status: 'error', message: live ? result.error.message : undefined });
+      }
     }).catch(() => { if (current) setDocuments({ status: 'error' }); });
     return () => { current = false; };
-  }, [desktop, course.courseId, attempt, reconnect, live]);
+  }, [desktop, course.courseId, attempt, reconnect, live, onMaterialsAccessDenied]);
 
   function refreshMaterials() {
     setDocuments({ status: 'loading' });

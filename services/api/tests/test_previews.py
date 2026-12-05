@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -93,6 +94,33 @@ def test_excerpt_count_and_length_capped(client, tmp_path):
     body = preview(c, "stack push pop").get_json()
     assert len(body["excerpts"]) == 2
     assert all(len(e["text"]) <= 40 for e in body["excerpts"])
+
+
+@pytest.mark.parametrize("boundary", ["inside_chunk", "between_chunks", "between_pages"])
+def test_preview_keeps_solution_after_match(client, config, boundary):
+    activate(client)
+    start = "To calculate the harmonic mean, first add the reciprocals. "
+    solution = "Finally divide the number of terms by that sum to get 4."
+    padding = "detail " * (100 if boundary == "inside_chunk" else 163)
+    first = start + padding
+    source_pages = [first, solution] if boundary == "between_pages" else [first + solution]
+    seed(client, docs={"lecture": {"revision": "r1", "pages": source_pages}})
+
+    response = preview(client, "harmonic mean", document_id="lecture")
+    assert response.status_code == 200
+    body = response.get_json()
+    excerpts = body["excerpts"]
+    assert excerpts[0]["text"].startswith(start)
+    assert [e["page"] for e in excerpts] == {
+        "inside_chunk": [1], "between_chunks": [1, 1], "between_pages": [1, 2],
+    }[boundary]
+    assert excerpts[-1]["text"].endswith(solution)
+
+    # Changing the limit after review must not change the approved text.
+    resolved = previews.resolve_preview(
+        replace(config, preview_excerpt_chars=40), "acct-1", body["preview_id"],
+    )
+    assert resolved["approved_evidence"]["excerpts"] == excerpts
 
 
 # ---- scope ------------------------------------------------------------------

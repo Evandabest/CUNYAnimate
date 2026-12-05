@@ -46,7 +46,7 @@ class AppConfig:
     preview_ttl_seconds: int = 1800
     preview_retention_seconds: int = 86400
     preview_max_excerpts: int = 5
-    preview_excerpt_chars: int = 600
+    preview_excerpt_chars: int = 1200
     job_concurrency: int = 2
     job_poll_seconds: float = 0.25
     # Optional folder that receives a plain copy of each published lesson (development aid).

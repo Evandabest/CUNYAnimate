@@ -128,7 +128,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   if (exerciseJobs) {
     await click('.course-row[data-course-id="910001"]');
     await click('#course-tab-lessons');
-    await visible('.lesson-empty h2', 'No lessons yet');
+    await visible('.lesson-empty p', 'No lessons yet');
     await click('.lesson-empty button', 'Ask a question');
     await until(() => run(`document.activeElement === document.querySelector('#question')`), 'focused Ask question');
     await visible('#lecture', 'connector-lecture.pdf');
@@ -172,11 +172,13 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     fixture.nextDocuments = 'denied';
     await click('.course-row[data-course-id="910001"]');
     await visible('[role=alert]', 'Brightspace denied access');
+    await visible('.connection-status.is-warning', 'Materials access denied');
     await click('button', 'Retry materials');
   } else {
     await click('.course-row[data-course-id="910001"]');
   }
   await visible('#lecture', 'connector-lecture.pdf');
+  await visible('.connection-status.is-connected', 'Brightspace connected');
   assert.equal(await run(`document.querySelector('button[type=submit]').textContent.trim()`), 'Review sources');
   const metadata = await run(`Promise.all([
     window.desktop.getConnectionState(), window.desktop.listCourses(), window.desktop.listDocuments('910001'),
