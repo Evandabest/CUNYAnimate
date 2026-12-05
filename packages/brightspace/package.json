@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/client.ts",
-    "./electron": "./src/electron.ts"
+    "./electron": "./src/electron.ts",
+    "./cookies": "./src/cookies.ts"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

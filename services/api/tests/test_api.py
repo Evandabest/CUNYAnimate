@@ -8,7 +8,7 @@ from cunyanimate_api import AppConfig, ConfigError, create_app
 from cunyanimate_api.config import default_app_data_dir
 from cunyanimate_api.db import run_migrations
 
-from .conftest import TOKEN
+from .conftest import LATEST_SCHEMA, TOKEN
 
 
 def assert_error_shape(resp, status, code):
@@ -24,7 +24,7 @@ def assert_error_shape(resp, status, code):
 def test_health_ready_fields_only(client):
     resp = client.get("/v1/health")
     assert resp.status_code == 200
-    assert resp.get_json() == {"status": "ready", "contract_version": "1.0.0", "schema_version": 4}
+    assert resp.get_json() == {"status": "ready", "contract_version": "1.0.0", "schema_version": LATEST_SCHEMA}
     assert resp.headers["X-Request-ID"]
 
 
@@ -101,8 +101,8 @@ def test_restart_reuses_database(config):
     create_app(config)
     first = _seed_rows(config.db_path)
     app2 = create_app(config)
-    assert _seed_rows(config.db_path) == first == ([(1,), (2,), (3,), (4,)], [("seed", "v1")])
-    assert app2.test_client().get("/v1/health").get_json()["schema_version"] == 4
+    assert _seed_rows(config.db_path) == first == ([(v,) for v in range(1, LATEST_SCHEMA + 1)], [("seed", "v1")])
+    assert app2.test_client().get("/v1/health").get_json()["schema_version"] == LATEST_SCHEMA
 
 
 def test_concurrent_migrations_single_version(tmp_path):
@@ -123,8 +123,8 @@ def test_concurrent_migrations_single_version(tmp_path):
     for t in threads:
         t.join()
     assert not errors
-    assert results == [4] * 4
-    assert _seed_rows(db_path) == ([(1,), (2,), (3,), (4,)], [("seed", "v1")])
+    assert results == [LATEST_SCHEMA] * 4
+    assert _seed_rows(db_path) == ([(v,) for v in range(1, LATEST_SCHEMA + 1)], [("seed", "v1")])
 
 
 def test_default_app_data_dir_env_override(monkeypatch, tmp_path):

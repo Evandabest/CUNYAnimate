@@ -38,10 +38,21 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     await run(`${find}.click()`);
   }
 
+  // CA-714: a course opens from its row on the home page, or from the header's course dropdown.
   async function course(id: string) {
-    const selector = `input[name=course][value="${id}"]`;
-    await waitFor(`document.querySelector(${literal(selector)})`, id);
-    await run(`document.querySelector(${literal(selector)}).click()`);
+    const row = `.course-row[data-course-id="${id}"]`;
+    const option = `#course-switcher option[value="${id}"]`;
+    await waitFor(`document.querySelector(${literal(row)}) || document.querySelector(${literal(option)})`, id);
+    await run(`{
+      const row = document.querySelector(${literal(row)});
+      if (row) row.click();
+      else {
+        const select = document.querySelector('#course-switcher');
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${literal(id)});
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }`);
+    await waitFor(`document.querySelector('.course-view')`, `course ${id}`);
   }
 
   async function lecture(id: string) {
@@ -80,22 +91,35 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     try {
       await tab();
       await space();
-      await waitFor(`document.querySelector('input[name=course]')`, 'courses after keyboard connection');
-      assert.equal(await run('document.activeElement.tagName'), 'H1');
+      await waitFor(`document.querySelector('.course-row')`, 'courses after keyboard connection');
+      assert.equal(await run('document.activeElement.id'), 'courses-heading');
       await tab();
+      assert.equal(await run('document.activeElement.id'), 'course-filter');
+      await tab();
+      assert.equal(await run('document.activeElement.dataset.courseId'), '910001');
       await space();
       await waitFor(`document.querySelector('#lecture:enabled')`, 'lecture materials');
+      assert.equal(await run('document.activeElement.id'), 'course-heading');
       const unsupported = await run(`document.querySelector('#lecture option[value=slides-pptx]').disabled`);
       assert.equal(unsupported, true);
-      await waitFor(`document.querySelector('.material-picker button:enabled')`, 'the lecture download controls');
       await tab();
-      assert.equal(await run('document.activeElement.textContent'), 'Download all (1)');
-      await tab();
-      assert.equal(await run('document.activeElement.textContent'), 'Choose lectures');
-      await tab();
-      assert.equal(await run('document.activeElement.id'), 'lecture');
+      assert.equal(await run('document.activeElement.id'), 'course-tab-ask');
+      assert.deepEqual(await run(`(() => {
+        const tabs = getComputedStyle(document.activeElement.parentElement);
+        return [tabs.overflowX, tabs.overflowY];
+      })()`), ['visible', 'visible']);
+      // Arrow keys move between the course's tabs; the download controls live under Materials.
+      await key('ArrowRight', 'ArrowRight', 39);
+      await key('ArrowRight', 'ArrowRight', 39);
+      assert.equal(await run('document.activeElement.id'), 'course-tab-materials');
+      await waitFor(`document.querySelector('#course-panel-materials:not([hidden]) .material-picker button:enabled')`, 'the lecture download controls');
+      assert.equal(await run(`document.querySelector('.material-picker button').textContent`), 'Download all (1)');
+      await key('Home', 'Home', 36);
+      assert.equal(await run('document.activeElement.id'), 'course-tab-ask');
       await tab();
       assert.equal(await run('document.activeElement.id'), 'question');
+      await tab();
+      assert.equal(await run('document.activeElement.id'), 'lecture');
       await tab();
       await space();
       await text('#question-error', 'Enter a study question.');
@@ -103,13 +127,20 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
       assert.equal(await run(`document.querySelector('#question').getAttribute('aria-invalid')`), 'true');
       await contents.debugger.sendCommand('Input.insertText', { text: '  How does a stack work?  ' });
       await tab();
+      await tab();
       await space();
       await text('.submission', 'Sample submission received');
       assert.equal(await run('document.activeElement.type'), 'submit');
       assert.deepEqual(requests, [{ courseId: '910001', question: 'How does a stack work?' }]);
       await text('.source-preview', 'PDF page 3');
       await tab();
-      assert.equal(await run('document.activeElement.textContent'), 'Open lecture.pdf in Brightspace');
+      assert.equal(await run('document.activeElement.tagName'), 'SUMMARY');
+      assert.equal(await run('document.activeElement.parentElement.open'), true);
+      await space();
+      assert.equal(await run('document.activeElement.parentElement.open'), false);
+      await space();
+      await tab();
+      assert.equal(await run('document.activeElement.getAttribute("aria-label")'), 'Open lecture.pdf in Brightspace');
       await space();
       await tab();
       await space();
@@ -131,7 +162,7 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     await text('.question-panel [role=status]', 'no supported lecture PDFs');
     assert.equal(await run(`document.querySelector('button[type=submit]').disabled`), true);
     await button('Disconnect');
-    await text('#connect-heading', 'Connect to browse courses');
+    await text('#connect-heading', 'Try CUNYAnimate');
     return;
   }
 
@@ -144,6 +175,18 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     await text('.courses [role=alert]', 'Could not load your courses');
     await button('Retry courses');
   }
+
+  // CA-706: the course filter hides archived courses by default and switches the list.
+  const showCourses = (view: string) => run(`(() => {
+    const select = document.querySelector('#course-filter');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '${view}');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(`document.querySelector('#course-filter')`, 'the course filter');
+  await showCourses('archived');
+  await text('.courses [role=status]', 'No archived courses.');
+  await showCourses('current');
+  await waitFor(`document.querySelector('.course-row')`, 'current courses again');
 
   await course('910001');
   if (scenario === 'slow-documents') {

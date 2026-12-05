@@ -70,6 +70,7 @@ print(json.dumps([b64encode(make_pdf(page)).decode() for page in pages]))
   let server;
   try {
     server = spawn(python, ['-c', `
+import json
 import os
 from werkzeug.serving import make_server
 from cunyanimate_api import AppConfig, create_app
@@ -89,7 +90,16 @@ class DesktopFixtureWorker:
             if context.cancel.wait(10):
                 raise WorkerCancelled()
             raise WorkerError("worker_failed")
-        return FakeWorker().run(context)
+        result = FakeWorker().run(context)
+        path = context.workspace / result["artifacts"]["source_metadata"]["path"]
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        excerpt = context.snapshot["excerpts"][0]
+        manifest.update(sample_rate=24000, sources={
+            "source-1": {"document_id": excerpt["document_id"], "page": excerpt["page"]},
+        })
+        manifest["scenes"][0]["citation_ids"] = ["source-1"]
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return result
 
 config = AppConfig(local_token=os.environ["CUNYANIMATE_LOCAL_TOKEN"], app_data_dir=default_app_data_dir(), port=0, job_concurrency=1)
 app = create_app(config, worker=DesktopFixtureWorker(), start_workers=True)

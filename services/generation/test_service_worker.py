@@ -30,13 +30,15 @@ class Planner:
 
 
 def context(tmp_path, cancel=None):
-    stages = []
+    stages, reported = [], []
     workspace = tmp_path / "job"
     workspace.mkdir()
-    return WorkerContext(
+    ctx = WorkerContext(
         job_id="job-1", snapshot=evidence_fixture(), origin_links={}, workspace=workspace,
-        cancel=cancel or threading.Event(), progress=stages.append,
-    ), stages
+        cancel=cancel or threading.Event(), progress=stages.append, fraction=reported.append,
+    )
+    ctx.reported = reported
+    return ctx, stages
 
 
 @needs_ffmpeg
@@ -53,6 +55,7 @@ def test_live_worker_returns_a_publishable_manifest(tmp_path):
         assert path.is_file() and path.is_relative_to(ctx.workspace.resolve())
     assert stages == ["planning", "synthesis", "timing", "rendering", "validation"]
     assert planner.calls == [(evidence_fixture()["question"], True)]
+    assert ctx.reported == [0.5, 1.0]  # CA-707: one report per narrated scene
 
 
 @pytest.mark.parametrize("code, job_code", [
@@ -145,6 +148,65 @@ def test_frame_renderer_produces_a_validated_lesson(tmp_path):
     from services.generation.ca304.worker import render_storyboard
     from services.generation.service_worker import DEFAULT_BROWSER, SERVICE_LIMITS
     storyboard = FixtureStoryboardPlanner().plan(evidence_fixture(), evidence_fixture()["question"], OutputBudget())
+    reported = []
     manifest = render_storyboard(storyboard, tmp_path, FakeVoice([(76_000, []), (84_000, [])]),
-                                 FrameRenderer(Path(DEFAULT_BROWSER)), limits=SERVICE_LIMITS)
+                                 FrameRenderer(Path(DEFAULT_BROWSER)), limits=SERVICE_LIMITS, fraction=reported.append)
     assert (manifest.parent / "lesson.mp4").stat().st_size > 0
+    rendering = reported[2:]  # after the two narration reports
+    assert rendering == sorted(rendering) and rendering[-1] == 1.0 and len(rendering) > 2
+
+
+@pytest.mark.skipif(sys.platform != "darwin"
+                    or not Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome").is_file(),
+                    reason="macOS and Chrome required")
+def test_board_text_is_fitted_inside_boxes_and_above_arrows(tmp_path):
+    # CA-703: the regression labels from the divisible-by-three lesson.
+    import tempfile
+    from services.generation.ca304.frames import ChromePipe, board_page
+    from services.generation.ca304.timeline import board_items
+    visuals = [
+        {"type": "labeled_diagram", "narration_cue_id": "a", "title": "Give every state a meaning",
+         "labels": ["q0: remainder 0; start and accept", "q1: remainder 1", "q2: remainder 2",
+                    "Check acceptance after the last bit"]},
+        {"type": "state_transition", "narration_cue_id": "a", "before": "q1: remainder 1",
+         "action": "Read 1: (2 × 1 + 1) mod 3 = 0", "after": "q0: remainder 0"},
+    ]
+    page = tmp_path / "board.html"
+    page.write_text(board_page({"segments": [{"board": board_items(visuals, {"a": 0})}]}))
+    scratch = Path(tempfile.mkdtemp(prefix="cunyanimate-frames-")).resolve()
+    chrome = ChromePipe(Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"), scratch / "profile", scratch)
+    try:
+        target = next(t for t in chrome.send("Target.getTargets", session=False)["targetInfos"] if t["type"] == "page")
+        chrome.session = chrome.send("Target.attachToTarget", {"targetId": target["targetId"], "flatten": True},
+                                     session=False)["sessionId"]
+        chrome.send("Page.navigate", {"url": page.resolve().as_uri()})
+        for _ in range(40):
+            ready = chrome.send("Runtime.evaluate", {"expression": "window.boardReady", "awaitPromise": True,
+                                                     "returnByValue": True})["result"]
+            if ready.get("type") == "number":
+                break
+        overlaps = chrome.send("Runtime.evaluate", {"returnByValue": True, "expression": """(() => {
+            document.querySelectorAll('#svg > *').forEach(n => n.style.display = '');
+            const boxes = [...document.querySelectorAll('rect')].map(r => r.getBoundingClientRect());
+            const arrow = document.querySelector('line').getBoundingClientRect();
+            const bad = [];
+            for (const div of document.querySelectorAll('.chalk')) {
+              const range = document.createRange(); range.selectNodeContents(div);
+              const r = range.getBoundingClientRect();
+              const box = boxes.find(b => r.left >= b.left - 1 && r.top >= b.top - 1 && r.left < b.right && r.top < b.bottom);
+              if (box && (r.right > box.right + 1 || r.bottom > box.bottom + 1)) bad.push('box: ' + div.textContent);
+              if (!box && r.left < arrow.right && r.right > arrow.left && r.top < arrow.top && r.bottom > arrow.top - 2) bad.push('arrow: ' + div.textContent);
+            }
+            return bad;
+        })()"""})["result"]["value"]
+    finally:
+        chrome.close()
+    assert overlaps == []
+
+
+def test_planner_instructions_require_consistent_notation_and_checked_steps():
+    # CA-704: reviewers saw q2 called accepting in one scene and q0 in the next.
+    from services.generation.ca204.openai_planner import _instructions
+    text = _instructions(OutputBudget())
+    for rule in ("glossary", "verbatim", "check each value", "reread the whole storyboard", "about 40 characters"):
+        assert rule in text

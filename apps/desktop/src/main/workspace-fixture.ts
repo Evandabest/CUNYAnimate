@@ -8,10 +8,10 @@ const courses = brightspaceFixtures.scenarios.find((scenario) => scenario.name =
 const documents = brightspaceFixtures.scenarios.find((scenario) => scenario.name === 'course-with-pdf')?.expected.documents;
 if (!courses?.length || !documents?.length) throw new Error('Missing the CA-102 workspace fixtures.');
 
-const [firstCourse] = courses;
+const [firstCourse] = courses.map(course => ({ ...course, status: 'current' as const }));
 const [firstLecture] = documents;
 const secondCourse = { ...firstCourse, courseId: 'course-algorithms', title: 'Synthetic Algorithms', sourceUrl: null };
-const courseCatalog = [...courses, secondCourse];
+const courseCatalog = [...courses.map(course => ({ ...course, status: 'current' as const })), secondCourse];
 const documentCatalog: CourseDocument[] = [
   { ...firstLecture, supported: true },
   { ...firstLecture, documentId: 'slides-pptx', title: 'slides.pptx', sourceUrl: null, revisionHint: null, supported: false },

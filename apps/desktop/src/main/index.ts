@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, net, protocol, session, shell } from 'electron';
 import { createDesktopBrightspaceClient } from '@cunyanimate/brightspace/electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,7 @@ import { createSourceReview } from './source-review.mts';
 import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
 import { registerWorkspaceHandlers } from './workspace-ipc';
 import { createFixtureLessonLibrary, createLessonLibrary } from './lesson-library.mts';
+import { createPdfLibrary } from './pdf-library.mts';
 
 const appOrigin = 'cunyanimate://desktop';
 const appUrl = `${appOrigin}/index.html`;
@@ -23,7 +24,7 @@ const browsingSmoke = process.argv.find((argument) => argument.startsWith('--bro
 const useFixture = smoke || process.argv.some((argument) => argument.startsWith('--workspace-fixture='));
 let mainWindow: BrowserWindow | null = null;
 const rendererFiles = new Map(
-  ['index.html', 'index.js', 'index.css'].map((file) => [
+  ['index.html', 'index.js', 'index.css', 'libre-franklin.ttf'].map((file) => [
     `${appOrigin}/${file}`,
     pathToFileURL(join(__dirname, 'renderer', file)).href,
   ]),
@@ -36,6 +37,9 @@ const jobSmoke = browsingSmoke === 'jobs' && !!process.env.CUNYANIMATE_SMOKE_PRO
 const restoreBrowsing = browsingSmoke === 'restore' || jobSmoke;
 const browsingFixture = browsingSmoke ? createBrowsingFixture(restoreBrowsing,
   jobSmoke ? Buffer.from(process.env.CUNYANIMATE_SMOKE_PDF ?? '', 'base64') : undefined) : undefined;
+
+/** Chromium's built-in PDF viewer (a component extension) used for lecture PDFs (CA-711). */
+const PDF_VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai';
 
 protocol.registerSchemesAsPrivileged([
   // stream: lets <video> seek with Range requests against the lessons/ route.
@@ -63,6 +67,8 @@ async function openDesktop(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // CA-711: Chromium's PDF viewer shows lecture PDFs from blob URLs in a frame.
+      plugins: true,
       additionalArguments: useFixture ? [FIXTURE_RENDERER_ARGUMENT] : [],
     },
   });
@@ -70,7 +76,12 @@ async function openDesktop(): Promise<void> {
   window.on('closed', () => { mainWindow = null; });
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+  window.webContents.on('will-frame-navigate', (event) => {
+    // Only a frame inside the app window may load: an in-app lecture PDF (a blob from main), and
+    // the PDF viewer's own content frame inside it.
+    const inViewer = event.url.startsWith(`${PDF_VIEWER}/`) && !!event.frame?.parent?.url.startsWith(`${PDF_VIEWER}/`);
+    if (event.isMainFrame || !(event.url.startsWith('blob:cunyanimate://desktop/') || inViewer)) event.preventDefault();
+  });
   window.webContents.on('preload-error', (_event, _path, error) => fail(error));
   window.webContents.on('render-process-gone', (_event, details) => fail(details));
 
@@ -99,6 +110,7 @@ void app.whenReady().then(async () => {
     return;
   }
   let lessons = createFixtureLessonLibrary();
+  let pdfs: ReturnType<typeof createPdfLibrary> | undefined;
   protocol.handle('cunyanimate', (request) => {
     const media = /^cunyanimate:\/\/desktop\/lessons\/([A-Za-z0-9_-]{1,128})\/(video|captions)$/.exec(request.url);
     if (media && request.method === 'GET') {
@@ -109,7 +121,9 @@ void app.whenReady().then(async () => {
       ? net.fetch(file)
       : new Response(null, { status: 404 });
   });
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // CA-711: Chromium's built-in PDF viewer (a component extension) must pass its own checks
+  // to load a document; every other origin keeps no permissions.
+  session.defaultSession.setPermissionCheckHandler((_contents, _permission, origin) => origin.startsWith(PDF_VIEWER));
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
   const client = fixture ? undefined : browsingFixture?.client ?? createDesktopBrightspaceClient({
@@ -121,6 +135,13 @@ void app.whenReady().then(async () => {
     process.env.CUNYANIMATE_LOCAL_ORIGIN ?? `http://127.0.0.1:${process.env.CUNYANIMATE_PORT ?? '8750'}`, token,
   ) : undefined;
   const liveWorkspace = client ? createBrightspaceWorkspace(client, service) : undefined;
+  pdfs = client && (!browsingFixture || jobSmoke) ? createPdfLibrary(client, join(app.getPath('userData'), 'pdf-cache')) : undefined;
+  if (liveWorkspace && pdfs) {
+    // Cached lecture PDFs go with the session and with the cached materials.
+    const { disconnect, clearCachedMaterials } = liveWorkspace;
+    liveWorkspace.disconnect = async () => { await pdfs?.clear().catch(() => {}); return disconnect(); };
+    liveWorkspace.clearCachedMaterials = async () => { await pdfs?.clear().catch(() => {}); return clearCachedMaterials(); };
+  }
   const workspace = recorded?.adapter ?? fixture ?? liveWorkspace!;
   const review = createSourceReview(workspace, {
     origin: client?.origin, localApi: service, sources: liveWorkspace?.sources,
@@ -143,7 +164,11 @@ void app.whenReady().then(async () => {
     });
   }
   const library = useFixture ? createFixtureMaterialLibrary() : createMaterialLibrary(service ? liveWorkspace?.sources : undefined);
-  lessons = useFixture ? createFixtureLessonLibrary() : createLessonLibrary(service ? liveWorkspace?.sources : undefined, service);
+  lessons = useFixture ? createFixtureLessonLibrary() : createLessonLibrary(service ? liveWorkspace?.sources : undefined, service, {
+    origin: client?.origin, openExternal: (url) => shell.openExternal(url),
+    readPdf: pdfs ? (courseId, documentId) => pdfs!.bytes(courseId, documentId) : undefined,
+  });
+  lessons.copyText = async (text) => { clipboard.writeText(text); return { ok: true as const, value: null }; };
   registerWorkspaceHandlers(workspace, review, createLessonJobs(liveWorkspace?.sources, service), library, lessons, (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;

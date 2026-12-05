@@ -43,6 +43,17 @@ def configured_worker(env=os.environ):
         raise SystemExit(f"Live worker not started: {error}") from None
 
 
+def configured_study(env=os.environ):
+    """CA-712: notes and quizzes use the same OpenAI settings as the live worker; None without them."""
+    if not (env.get("OPENAI_API_KEY") and env.get("OPENAI_MODEL")):
+        return None
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from services.generation.study import StudyWriter
+    return StudyWriter.from_env(env)
+
+
 def main() -> None:
     # Electron main supplies the token via a private bootstrap channel (CA-301/CA-401).
     # If absent, generate one; it is never printed or logged.
@@ -55,10 +66,11 @@ def main() -> None:
         lessons_dir=Path(os.environ[LESSONS_ENV]).expanduser() if os.environ.get(LESSONS_ENV) else None,
     )
     worker = configured_worker()
-    app = create_app(config, worker=worker, start_workers=True)
+    study_writer = configured_study()
+    app = create_app(config, worker=worker, study_writer=study_writer, start_workers=True)
     server = make_server(config.host, config.port, app)
     print(f"cunyanimate_api listening on {config.host}:{server.server_port}"
-          f" (worker: {'live' if worker else 'unconfigured'})", flush=True)
+          f" (worker: {'live' if worker else 'unconfigured'}; notes and quizzes: {'on' if study_writer else 'off'})", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     try:
         server.serve_forever()

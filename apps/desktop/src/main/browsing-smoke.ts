@@ -92,7 +92,9 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     ['undefined', 'undefined', 'undefined', 'undefined', '']);
 
   if (!restore) {
-    await visible('.connection-status', 'Disconnected');
+    await visible('.connection-status', 'Not signed in');
+    await visible('#connect-heading', 'Connect your CUNY account');
+    assert.equal(await run(`document.querySelector('.connection-panel').textContent.includes('Connect sample account')`), false);
     assert.deepEqual(await run(`Promise.all([
       window.desktop.connect('unexpected'), window.desktop.disconnect('unexpected'),
       window.desktop.getConnectionState('unexpected'), window.desktop.listCourses('unexpected'),
@@ -113,12 +115,18 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
 
   await visible('.connection-status', 'Brightspace connected');
   await visible('.courses', 'Synthetic Connector Course');
+  assert.equal(await run(`document.querySelector('#course-filter').labels[0].textContent`), 'Course status');
+  await click('.manage-menu .menu-button');
+  await visible('.manage-menu .menu-list:not([hidden])', 'Refresh courses');
+  await run(`document.querySelector('.manage-menu .menu-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await until(() => run(`document.activeElement === document.querySelector('.manage-menu .menu-button') &&
+    document.activeElement.getAttribute('aria-expanded') === 'false'`), 'closed Manage menu with focus restored');
   assert.equal(fixture.restores, 1);
   assert.equal(fixture.signInAttempts, restore ? 0 : 2);
   assert.equal(isSaved(), true);
 
   if (exerciseJobs) {
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
     await visible('#lecture', 'connector-lecture.pdf');
     await run(`{
       const lecture = document.querySelector('#lecture');
@@ -136,19 +144,33 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Lesson generation canceled');
     await click('button', 'Retry lesson');
     await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Lesson completed · Attempt 2');
+    const player = '#lesson-job-heading ~ .lesson-view';
+    const sources = `${player} .lesson-sources`;
+    await visible(sources, 'Open page');
+    const sourcesHeight = await run(`document.querySelector(${JSON.stringify(sources)}).getBoundingClientRect().height`);
+    await click(`${player} .prompt-button`);
+    await visible('#lesson-job-heading ~ .lesson-view .lesson-prompt:not([hidden])', 'What is replacementphrase?');
+    assert.equal(await run(`document.querySelector(${JSON.stringify(sources)}).getBoundingClientRect().height`), sourcesHeight);
+    await click(`${sources} button`, 'Open page');
+    await until(() => run(`!!document.querySelector('${player} .pdf-pane iframe')`), 'lecture PDF viewer');
+    assert.equal(await run(`document.querySelector('${player} .pdf-pane').nextElementSibling.classList.contains('study')`), true);
+    await click(`${player} .pdf-pane button`, 'Close PDF');
+    await click('#lesson-job-heading ~ .lesson-view .lesson-actions button', 'Regenerate');
+    await until(() => run(`document.activeElement === document.querySelector('#question') &&
+      document.querySelector('#question').value === 'What is replacementphrase?'`), 'focused regeneration draft');
     await click('button', 'Disconnect');
-    await visible('#connect-heading', 'Connect to browse courses');
+    await visible('#connect-heading', 'Connect your CUNY account');
     assert.equal(await run(`document.querySelector('#lesson-job-heading')`), null);
     return;
   }
 
   if (!restore) {
     fixture.nextDocuments = 'denied';
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
     await visible('[role=alert]', 'Brightspace denied access');
     await click('button', 'Retry materials');
   } else {
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
   }
   await visible('#lecture', 'connector-lecture.pdf');
   assert.equal(await run(`document.querySelector('button[type=submit]').textContent.trim()`), 'Review sources');
@@ -169,7 +191,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await visible('#connect-heading', 'Session expired');
     await click('button', 'Sign in again');
     await visible('.courses', 'Synthetic Connector Course');
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
     await visible('#lecture', 'connector-lecture.pdf');
   }
 
@@ -178,7 +200,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   await click('button', 'Refresh materials');
   await until(() => fixture.documentRequests > previousRequests, 'the delayed connector request');
   await click('button', 'Disconnect');
-  await visible('#connect-heading', 'Connect to browse courses');
+  await visible('#connect-heading', 'Connect your CUNY account');
   await delay(850);
   assert.equal(await run(`document.querySelector('#lecture')`), null);
   assert.equal(await run(`window.desktop.getConnectionState().then(status => status.state)`), 'signed_out');

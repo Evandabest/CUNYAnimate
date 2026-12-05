@@ -11,7 +11,7 @@ from .storyboard import (
     OutputBudget, PlanningError, PlanningResult, canonical_json, validate_and_freeze,
 )
 
-MAX_QUESTION_CHARS = 1000
+MAX_QUESTION_CHARS = 20_000  # matches the service's preview bound (CA-701)
 MAX_EXCERPTS = 12
 MAX_EXCERPT_CHARS = 2400
 MAX_EVIDENCE_CHARS = 12000

@@ -36,12 +36,17 @@ from . import media, previews
 from .config import AppConfig
 from .db import connect
 from .errors import ServiceError
-from .library import Library
+from .library import Library, default_title
 from .scope import ScopeStore
 
 CONTRACT_VERSION = "1.0.0"
 STAGES = ("planning", "synthesis", "timing", "rendering", "validation")
 CONTRACT_STAGE = {"timing": "synthesis"}
+# CA-707: the share of the progress bar each stage covers, as (start, end).
+STAGE_SPAN = {
+    "planning": (0.0, 0.25), "synthesis": (0.25, 0.55), "timing": (0.55, 0.6),
+    "rendering": (0.6, 0.95), "validation": (0.95, 1.0),
+}
 TERMINAL = ("completed", "failed", "canceled")
 CANCEL_REASONS = ("user", "sign_out", "session_expired", "account_switch", "shutdown", "source_cache_cleared")
 
@@ -101,6 +106,8 @@ class WorkerContext:
     workspace: Path         # isolated, private, removed after the run
     cancel: threading.Event  # set on cancel, invalidation or shutdown
     progress: Callable[[str], None]  # progress(stage) with a name from STAGES
+    # CA-707: fraction (0-1) of the current stage done; optional for workers.
+    fraction: Callable[[float], None] = lambda _done: None
 
 
 class Worker(Protocol):
@@ -143,19 +150,26 @@ class _Claimed:
     origin_links: dict
     snapshot_id: str
     stage_index: int = 0
+    progress: float = 0.0
     cancel: threading.Event = field(default_factory=threading.Event)
 
 
-_STATUS_COLS = "job_id, state, stage, attempt, updated_at, error_code, error_message"
+_STATUS_COLS = "job_id, state, stage, attempt, updated_at, error_code, error_message, progress"
 
 
 def _status(row) -> dict:
-    job_id, state, stage, attempt, updated_at, code, message = row
+    job_id, state, stage, attempt, updated_at, code, message, progress = row
     body = {
         "contract_version": CONTRACT_VERSION, "job_id": job_id, "state": state,
         "stage": stage if state in ("queued", "running", "failed") else None,
         "attempt": attempt, "updated_at": updated_at,
     }
+    if state == "completed":
+        body["progress"] = 1.0
+    elif state == "queued":
+        body["progress"] = 0.0
+    elif state == "running":
+        body["progress"] = round(min(1.0, max(0.0, progress or 0.0)), 4)
     if state == "failed":
         body["error"] = {"code": code or "worker_failed", "message": message or SAFE_ERRORS["worker_failed"]}
     return body
@@ -350,10 +364,11 @@ class JobManager:
         try:
             with immediate(conn):
                 now = _now()
+                start = max(job.progress, STAGE_SPAN[stage][0])
                 cur = conn.execute(
-                    "UPDATE jobs SET stage = ?, stage_detail = ?, updated_at = ? "
+                    "UPDATE jobs SET stage = ?, stage_detail = ?, progress = ?, updated_at = ? "
                     "WHERE job_id = ? AND claim_token = ? AND state = 'running'",
-                    (CONTRACT_STAGE.get(stage, stage), stage, now, job.job_id, job.token),
+                    (CONTRACT_STAGE.get(stage, stage), stage, start, now, job.job_id, job.token),
                 )
                 if cur.rowcount != 1:
                     raise JobAborted()
@@ -365,6 +380,26 @@ class JobManager:
         finally:
             conn.close()
         job.stage_index = index
+        job.progress = max(job.progress, STAGE_SPAN[stage][0])
+
+    def _report(self, job: _Claimed, done: float) -> None:
+        """Record progress within the current stage. Never moves backwards; writes at most every 1%."""
+        if job.cancel.is_set() or not isinstance(done, (int, float)) or done != done:
+            return
+        start, end = STAGE_SPAN[STAGES[job.stage_index]]
+        overall = start + (end - start) * min(1.0, max(0.0, float(done)))
+        if overall < job.progress + 0.01:
+            return
+        conn = self._open()
+        try:
+            with immediate(conn):
+                conn.execute(
+                    "UPDATE jobs SET progress = ?, updated_at = ? WHERE job_id = ? AND claim_token = ? "
+                    "AND state = 'running'", (overall, _now(), job.job_id, job.token),
+                )
+        finally:
+            conn.close()
+        job.progress = overall
 
     def _fail(self, job: _Claimed, code: str) -> None:
         code = code if code in SAFE_ERRORS else "worker_failed"
@@ -393,6 +428,7 @@ class JobManager:
             ctx = WorkerContext(
                 job_id=job.job_id, snapshot=job.snapshot, origin_links=job.origin_links,
                 workspace=workspace, cancel=job.cancel, progress=lambda stage: self._advance(job, stage),
+                fraction=lambda done: self._report(job, done),
             )
             try:
                 manifest = self.worker.run(ctx)
@@ -514,11 +550,12 @@ class JobManager:
                         raise _Rejected()
                     conn.execute(
                         "INSERT INTO videos (video_id, account_id, course_id, job_id, snapshot_id, "
-                        "duration_seconds, video_path, captions_path, source_path, sources_json, created_at) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        "duration_seconds, video_path, captions_path, source_path, sources_json, created_at, "
+                        "question, title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (video_id, job.account_id, job.course_id, job.job_id, job.snapshot_id,
                          manifest["duration_seconds"], base + names["video"], base + names["captions"],
-                         base + names["source_metadata"], json.dumps(sources), now),
+                         base + names["source_metadata"], json.dumps(sources), now,
+                         str(job.snapshot.get("question", "")), default_title(job.snapshot.get("question"))),
                     )
                     conn.execute(
                         "UPDATE jobs SET state = 'completed', stage = NULL, stage_detail = NULL, "
