@@ -141,6 +141,8 @@ export interface StudyNotes {
   summary: string;
   keyPoints: (Cited & { text: string })[];
   workedExample: Cited & { problem: string; steps: string[]; answer: string };
+  /** CA-716: the notes as a complete LaTeX document (with TikZ diagrams), when one was written. */
+  latex: string | null;
 }
 export interface QuizQuestion extends Cited {
   prompt: string;
@@ -150,8 +152,8 @@ export interface QuizQuestion extends Cited {
 }
 export type StudyKind = 'notes' | 'quiz';
 export type LessonStudy =
-  | { kind: 'notes'; createdAt: string; content: StudyNotes }
-  | { kind: 'quiz'; createdAt: string; content: { questions: QuizQuestion[] } };
+  | { kind: 'notes'; createdAt: string; content: StudyNotes; hasPdf: boolean }
+  | { kind: 'quiz'; createdAt: string; content: { questions: QuizQuestion[] }; hasPdf: boolean };
 
 /** Notes as Markdown that pastes cleanly into Google Docs or Word. */
 export function notesMarkdown(notes: StudyNotes, sourceName: (documentId: string) => string) {
@@ -184,6 +186,8 @@ export interface LessonLibraryAdapter {
   writeStudy(videoId: string, kind: StudyKind): Promise<WorkspaceResult<LessonStudy>>;
   /** Puts plain text (copied notes) on the system clipboard. */
   copyText(text: string): Promise<WorkspaceResult<null>>;
+  /** CA-716: the notes compiled from LaTeX, for the in-app viewer. */
+  readNotesPdf(videoId: string): Promise<WorkspaceResult<Uint8Array>>;
 }
 
 export const COPY_TEXT_MAX_LENGTH = 200_000;
@@ -198,6 +202,7 @@ export const lessonLibraryChannels = {
   getStudy: 'workspace:get-study',
   writeStudy: 'workspace:write-study',
   copyText: 'workspace:copy-text',
+  readNotesPdf: 'workspace:read-notes-pdf',
 } satisfies Record<keyof LessonLibraryAdapter, string>;
 
 /** App-origin URL the window plays a lesson from; main proxies it to the local service. */

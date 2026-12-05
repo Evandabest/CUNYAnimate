@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { PdfFrame } from './pdf-frame';
 import { StudyPanel } from './study-panel';
 import { LESSON_TITLE_MAX_LENGTH, lessonMediaUrl, type CourseWorkspaceAdapter, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonVideo } from '../shared/desktop';
 
@@ -12,7 +13,7 @@ function formatDate(iso: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource' | 'readLecturePdf' | 'getStudy' | 'writeStudy' | 'copyText'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
+export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource' | 'readLecturePdf' | 'getStudy' | 'writeStudy' | 'copyText' | 'readNotesPdf'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
 
 /** CA-711: a lecture PDF in Chromium's viewer, opened at the cited page. */
 export function PdfPane({ courseId, documentId, page, title, read, onClose, onOpenBrightspace }: {
@@ -21,30 +22,16 @@ export function PdfPane({ courseId, documentId, page, title, read, onClose, onOp
   onClose: () => void; onOpenBrightspace?: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const [file, setFile] = useState<{ status: 'loading' } | { status: 'ready'; url: string } | { status: 'error'; message: string }>({ status: 'loading' });
   useEffect(() => { heading.current?.focus(); }, [documentId, page]);
-  useEffect(() => {
-    let live = true;
-    let url: string | undefined;
-    setFile({ status: 'loading' });
-    void read(courseId, documentId).then(result => {
-      if (!live) return;
-      if (!result.ok) { setFile({ status: 'error', message: result.error.message }); return; }
-      url = URL.createObjectURL(new Blob([new Uint8Array(result.value)], { type: 'application/pdf' }));
-      setFile({ status: 'ready', url });
-    }).catch(() => { if (live) setFile({ status: 'error', message: 'Could not open this PDF.' }); });
-    return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [read, courseId, documentId]);
+  const load = useCallback(() => read(courseId, documentId), [read, courseId, documentId]);
   return (
-    <section className="pdf-pane" aria-labelledby="pdf-heading" aria-busy={file.status === 'loading'}>
+    <section className="pdf-pane" aria-labelledby="pdf-heading">
       <div className="pdf-pane-bar">
         <h3 id="pdf-heading" ref={heading} tabIndex={-1}>{title} · Page {page}</h3>
         {onOpenBrightspace && <button type="button" className="secondary" onClick={onOpenBrightspace}>Open in Brightspace</button>}
         <button type="button" className="secondary" onClick={onClose}>Close PDF</button>
       </div>
-      {file.status === 'loading' && <p className="pdf-status" role="status">Opening the PDF…</p>}
-      {file.status === 'error' && <p className="pdf-status" role="alert">{file.message}</p>}
-      {file.status === 'ready' && <iframe key={`${file.url}#${page}`} title={`${title}, page ${page}`} src={`${file.url}#page=${page}`} />}
+      <PdfFrame load={load} page={page} title={title} />
     </section>
   );
 }

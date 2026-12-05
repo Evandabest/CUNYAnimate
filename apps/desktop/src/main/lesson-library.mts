@@ -69,15 +69,17 @@ export function readStudy(kind: StudyKind, value: unknown): LessonStudy {
   if (body?.kind !== kind || typeof body.created_at !== 'string' || typeof content !== 'object' || !content) {
     throw new LocalIngestionError('invalid_video_response');
   }
+  const hasPdf = body.has_pdf === true;
   if (kind === 'notes') {
     const example = content.worked_example as Record<string, unknown>;
-    return { kind, createdAt: body.created_at, content: {
+    return { kind, createdAt: body.created_at, hasPdf, content: {
+      latex: typeof content.latex === 'string' && content.latex.length <= 100_000 ? content.latex : null,
       title: text(content.title), summary: text(content.summary),
       keyPoints: list(content.key_points).map(point => ({ text: text(point.text), ...cited(point) })),
       workedExample: { problem: text(example?.problem), steps: list(example?.steps).map(text), answer: text(example?.answer), ...cited(example) },
     } };
   }
-  return { kind, createdAt: body.created_at, content: { questions: list(content.questions).map(question => {
+  return { kind, createdAt: body.created_at, hasPdf, content: { questions: list(content.questions).map(question => {
     const choices = list(question.choices).map(text);
     const answer = question.answer_index;
     if (!Number.isSafeInteger(answer) || (answer as number) < 0 || (answer as number) >= choices.length) {
@@ -188,6 +190,18 @@ export function createLessonLibrary(sources?: Sources, service?: LocalApi, optio
         return failure(error);
       }
     },
+    async readNotesPdf(videoId) {
+      if (!sources || !service) return workspaceFailure('preview_unavailable', 'The local service is not available.');
+      try {
+        const result = await sources.runScoped((account: ActiveAccount, signal: AbortSignal) => service.notesPdf(account, videoId, signal));
+        return { ok: true as const, value: result.value };
+      } catch (error) {
+        if (error instanceof LocalIngestionError && error.code === 'study_not_written') {
+          return workspaceFailure('study_not_written', 'These notes have no typeset version. Rewrite them to typeset again.');
+        }
+        return failure(error);
+      }
+    },
     async copyText() {
       return workspaceFailure('copy_unavailable', 'Could not copy. Select the notes and copy them instead.');
     },
@@ -237,6 +251,7 @@ export function createFixtureLessonLibrary(): ReturnType<typeof createLessonLibr
     async readLecturePdf() { return workspaceFailure('pdf_unavailable', 'Sign in to Brightspace to open lecture PDFs.'); },
     async getStudy() { return { ok: true as const, value: null }; },
     async copyText() { return { ok: true as const, value: null }; },
+    async readNotesPdf() { return workspaceFailure('study_not_written', 'These notes have no typeset version.'); },
     async writeStudy() { return workspaceFailure('study_unavailable', STUDY_MESSAGES.study_unavailable); },
     async media() { return new Response(null, { status: 404 }); },
   };

@@ -81,4 +81,5 @@ export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, rev
   handle(lessonLibraryChannels.getStudy, studyArgs, lessons.getStudy);
   handle(lessonLibraryChannels.writeStudy, studyArgs, lessons.writeStudy);
   handle(lessonLibraryChannels.copyText, textArgs, (text: string) => lessons.copyText(text));
+  handle(lessonLibraryChannels.readNotesPdf, idArgs, lessons.readNotesPdf);
 }

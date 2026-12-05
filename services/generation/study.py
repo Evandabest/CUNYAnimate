@@ -14,6 +14,7 @@ from typing import Callable
 from .ca204.openai_planner import OpenAIResponsesClient
 from .ca204.planner import prepare_evidence
 from .ca204.storyboard import canonical_json
+from .latex import PACKAGES, LatexRejected, Typesetter, document
 from .runtime import ProviderFailure
 
 KINDS = ("notes", "quiz")
@@ -45,7 +46,10 @@ NOTES_SCHEMA = _object({
     "worked_example": _object({
         "problem": {"type": "string"}, "steps": _strings(), "answer": {"type": "string"}, "source_id": {"type": "string"},
     }),
+    "latex_body": {"type": "string"},
 })
+
+REPAIR_SCHEMA = _object({"latex_body": {"type": "string"}})
 
 QUIZ_SCHEMA = _object({
     "questions": {"type": "array", "items": _object({
@@ -67,7 +71,14 @@ INSTRUCTIONS = {
     "notes": _SHARED + (
         " Write study notes that answer the student's question: a short title, a two or three sentence "
         "summary, 3 to 8 key points (one idea each, at most two sentences), and one worked example taken "
-        "from the excerpts with numbered steps and its answer. Check every step of the example."),
+        "from the excerpts with numbered steps and its answer. Check every step of the example. "
+        "Also write latex_body: the same notes as the body of a LaTeX article (no preamble, no "
+        "\\begin{document}; the title is added for you). Use \\section*, itemize/enumerate, display math, and "
+        "at least one diagram drawn in TikZ when the topic has structure to draw (state machines with the "
+        "automata library, trees with forest, graphs, tables with booktabs, plots with pgfplots). Diagrams "
+        "must match the excerpts exactly: the same states, labels and transitions. Cite pages as (p.~N). "
+        f"Only these packages are loaded: {PACKAGES}. Do not use \\usepackage, \\input, \\include, "
+        "\\write, \\csname, \\catcode, images or files. Keep every diagram within the text width."),
     "quiz": _SHARED + (
         f" Write exactly {QUIZ_QUESTIONS} multiple-choice questions that check understanding of the "
         f"student's question. Each has exactly {CHOICES} distinct choices, exactly one correct answer "
@@ -109,6 +120,13 @@ def _cite(value: object, sources: dict[str, dict]) -> dict:
     if source is None:
         raise StudyFailure("study_invalid")
     return {"document_id": source["document_id"], "page": source["page"]}
+
+
+REPAIR_INSTRUCTIONS = (
+    "You fix the body of a LaTeX article so it compiles. Keep the content and diagrams; change only what "
+    "the errors require. Return the whole corrected body (no preamble, no \\begin{document}). "
+    f"Only these packages are loaded: {PACKAGES}. Do not use \\usepackage, \\input, \\include, \\write, "
+    "\\csname, \\catcode, images or files.")
 
 
 def validate(kind: str, body: object, sources: dict[str, dict]) -> dict:
@@ -154,14 +172,18 @@ def validate(kind: str, body: object, sources: dict[str, dict]) -> dict:
 class StudyWriter:
     model: str
     responses: Callable[[dict], object]
-    max_output_tokens: int = 8000
+    max_output_tokens: int = 16000
+    typesetter: Typesetter | None = None
 
     @classmethod
     def from_env(cls, env) -> "StudyWriter | None":
         key, model = env.get("OPENAI_API_KEY", ""), env.get("OPENAI_MODEL", "")
-        return cls(model, OpenAIResponsesClient(key, timeout_seconds=120.0)) if key and model else None
+        if not key or not model:
+            return None
+        return cls(model, OpenAIResponsesClient(key, timeout_seconds=180.0), typesetter=Typesetter.from_env(env))
 
-    def write(self, kind: str, approved_evidence: dict) -> dict:
+    def write(self, kind: str, approved_evidence: dict) -> tuple[dict, bytes | None]:
+        """(stored content, typeset PDF or None). Notes carry "latex": the .tex source, or None."""
         if kind not in KINDS:
             raise StudyFailure("study_invalid")
         prepared = prepare_evidence(approved_evidence, approved_evidence.get("question", ""))
@@ -174,9 +196,17 @@ class StudyWriter:
             "input": canonical_json({"question": approved_evidence["question"], "excerpts": excerpts}).decode("ascii"),
             "store": False,
             "max_output_tokens": self.max_output_tokens,
-            "text": {"format": {"type": "json_schema", "name": f"lesson_{kind}_v1", "strict": True,
+            "text": {"format": {"type": "json_schema", "name": f"lesson_{kind}_v2", "strict": True,
                                 "schema": NOTES_SCHEMA if kind == "notes" else QUIZ_SCHEMA}},
         }
+        body = self._ask(payload)
+        content = validate(kind, body, sources)
+        if kind != "notes":
+            return content, None
+        latex, pdf = self._typeset(content["title"], body.get("latex_body"))
+        return {**content, "latex": latex}, pdf
+
+    def _ask(self, payload: dict) -> object:
         try:
             response = self.responses(payload)
         except TimeoutError:
@@ -185,7 +215,38 @@ class StudyWriter:
             raise StudyFailure({"timeout": "study_timeout", "credentials": "study_credentials",
                                 "throttled": "study_throttled"}.get(str(error), "study_failed")) from None
         try:
-            body = json.loads(_output_text(response))
+            return json.loads(_output_text(response))
         except (ValueError, RecursionError):
             raise StudyFailure("study_invalid") from None
-        return validate(kind, body, sources)
+
+    def _typeset(self, title: str, body: object) -> tuple[str | None, bytes | None]:
+        """(.tex source, PDF), with one repair round for a body that does not compile.
+
+        Notes without LaTeX (no typesetter, or a body that never compiles) still keep their text."""
+        if not isinstance(body, str) or not body.strip():
+            return None, None
+        for attempt in range(2):
+            try:
+                source = document(title, body)
+            except LatexRejected:
+                return None, None
+            if self.typesetter is None:
+                return source, None
+            pdf, errors = self.typesetter.compile(source)
+            if pdf is not None:
+                return source, pdf
+            if attempt == 1:
+                return source, None
+            try:
+                repaired = self._ask({
+                    "model": self.model, "instructions": REPAIR_INSTRUCTIONS, "store": False,
+                    "input": canonical_json({"latex_body": body, "errors": errors}).decode("ascii"),
+                    "max_output_tokens": self.max_output_tokens,
+                    "text": {"format": {"type": "json_schema", "name": "latex_repair_v1", "strict": True, "schema": REPAIR_SCHEMA}},
+                })
+            except StudyFailure:
+                return source, None
+            body = repaired.get("latex_body") if isinstance(repaired, dict) else None
+            if not isinstance(body, str) or not body.strip():
+                return source, None
+        return None, None

@@ -22,7 +22,8 @@ Feedback from the first live lessons on 2026-12-04. Tickets run from the smalles
 | [CA-712 — Generate study notes and a quiz for a lesson](CA-712.md) | L | D · Generation, C · Local service, A · Desktop | [CA-708](CA-708.md) |
 | [CA-713 — Give every course its own space](CA-713.md) | L | A · Desktop | [CA-706](CA-706.md), [CA-708](CA-708.md) |
 | [CA-714 — Revamp the desktop interface](CA-714.md) | XL | A · Desktop | [CA-701](CA-701.md), [CA-702](CA-702.md), [CA-707](CA-707.md), [CA-710](CA-710.md), [CA-711](CA-711.md), [CA-712](CA-712.md), [CA-713](CA-713.md) |
-| [CA-715 — Document the new functionality](CA-715.md) | S | All | CA-701 – CA-714 |
+| [CA-716 — Typeset study notes in LaTeX, with diagrams](CA-716.md) | M | D · Generation, C · Local service, A · Desktop | [CA-712](CA-712.md) |
+| [CA-715 — Document the new functionality](CA-715.md) | S | All | CA-701 – CA-716 |
 
 ## Exit check
 

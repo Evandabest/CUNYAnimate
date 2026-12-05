@@ -303,6 +303,12 @@ def create_app(config: AppConfig, *, worker=None, study_writer=None, start_worke
 
     study = StudyMaterials(config, study_writer)
 
+    @app.get("/v1/videos/<video_id>/study/notes/pdf")
+    @require_token
+    def study_pdf(video_id: str):
+        return Response(study.pdf(scoped_account(), video_id), mimetype="application/pdf",
+                        headers={"Cache-Control": "no-store"})
+
     @app.get("/v1/videos/<video_id>/study/<kind>")
     @require_token
     def get_study(video_id: str, kind: str):

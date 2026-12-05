@@ -115,3 +115,27 @@ def test_one_request_per_lesson_and_kind_at_a_time(config):
         first.join()
     finally:
         manager.shutdown()
+
+
+def test_typeset_notes_keep_their_pdf(config):
+    # CA-716: the writer returns (content, pdf); the PDF is served on its own route.
+    pdf = b"%PDF-1.7 notes"
+    _, client, manager, video_id = lesson(config, Writer(result=({**NOTES, "latex": "\\documentclass{article}"}, pdf)), "scope-1", "scope-2")
+    try:
+        written = ask(client, video_id).get_json()
+        assert written["has_pdf"] is True and written["content"]["latex"].startswith("\\documentclass")
+        assert client.get(f"/v1/videos/{video_id}/study/notes", headers=hdr()).get_json()["has_pdf"] is True
+        served = client.get(f"/v1/videos/{video_id}/study/notes/pdf", headers=hdr())
+        assert served.status_code == 200 and served.mimetype == "application/pdf" and served.data == pdf
+        assert client.get(f"/v1/videos/{video_id}/study/notes/pdf", headers=hdr("scope-2")).status_code == 404
+    finally:
+        manager.shutdown()
+
+
+def test_notes_without_a_pdf_say_so(config):
+    _, client, manager, video_id = lesson(config, Writer())
+    try:
+        assert ask(client, video_id).get_json()["has_pdf"] is False
+        assert client.get(f"/v1/videos/{video_id}/study/notes/pdf", headers=hdr()).status_code == 404
+    finally:
+        manager.shutdown()

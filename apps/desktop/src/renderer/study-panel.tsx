@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { PdfFrame } from './pdf-frame';
 import { notesMarkdown, type Cited, type LessonLibraryAdapter, type LessonStudy, type QuizQuestion, type StudyKind, type StudyNotes } from '../shared/desktop';
 
-export type StudyApi = Pick<LessonLibraryAdapter, 'getStudy' | 'writeStudy' | 'copyText'>;
+export type StudyApi = Pick<LessonLibraryAdapter, 'getStudy' | 'writeStudy' | 'copyText' | 'readNotesPdf'>;
 
 type State =
   | { status: 'loading' }
@@ -71,13 +72,13 @@ export function StudyPanel({ videoId, desktop, sourceName, openPage }: {
         {state.status === 'empty' && (
           <div className="study-empty">
             <p>{kind === 'notes'
-              ? 'Get study notes from this lesson’s sources: key points and a worked example, each with its page.'
+              ? 'Get typeset study notes from this lesson’s sources: key points, diagrams and a worked example, each with its page.'
               : 'Check yourself with five multiple-choice questions from this lesson’s sources.'}</p>
             <button type="button" onClick={() => void write(kind)}>{kind === 'notes' ? 'Write notes' : 'Make a quiz'}</button>
           </div>
         )}
         {state.status === 'writing' && (
-          <p role="status" className="study-writing"><span className="spinner" aria-hidden="true" />Writing {noun} from this lesson’s sources. This takes about half a minute.</p>
+          <p role="status" className="study-writing"><span className="spinner" aria-hidden="true" />{kind === 'notes' ? 'Writing and typesetting notes from this lesson’s sources. This takes up to a minute or two.' : `Writing ${noun} from this lesson’s sources. This takes about half a minute.`}</p>
         )}
         {state.status === 'error' && (
           <div className="study-empty">
@@ -86,8 +87,9 @@ export function StudyPanel({ videoId, desktop, sourceName, openPage }: {
           </div>
         )}
         {state.status === 'ready' && state.study.kind === 'notes' && (
-          <Notes notes={state.study.content} sourceName={sourceName} openPage={openPage} rewrite={() => void write('notes')}
-            copyText={desktop.copyText} />
+          <Notes key={state.study.createdAt} notes={state.study.content} sourceName={sourceName} openPage={openPage}
+            rewrite={() => void write('notes')} copyText={desktop.copyText}
+            loadPdf={state.study.hasPdf ? () => desktop.readNotesPdf(videoId) : undefined} />
         )}
         {state.status === 'ready' && state.study.kind === 'quiz' && (
           <Quiz key={state.study.createdAt} questions={state.study.content.questions} sourceName={sourceName}
@@ -105,23 +107,46 @@ function PageLink({ source, sourceName, openPage }: { source: Cited; sourceName:
   );
 }
 
-function Notes({ notes, sourceName, openPage, rewrite, copyText }: {
+function Notes({ notes, sourceName, openPage, rewrite, copyText, loadPdf }: {
   notes: StudyNotes; sourceName: (id: string) => string; openPage: (s: Cited) => void; rewrite: () => void;
   copyText: StudyApi['copyText'];
+  /** CA-716: present when the notes were typeset from LaTeX. */
+  loadPdf?: () => ReturnType<StudyApi['readNotesPdf']>;
 }) {
   const [copied, setCopied] = useState('');
-  async function copy() {
-    const result = await copyText(notesMarkdown(notes, sourceName)).catch(() => undefined);
-    setCopied(result?.ok ? 'Notes copied. Paste them into a doc.' : 'Could not copy. Select the notes and copy them instead.');
+  const [view, setView] = useState<'typeset' | 'text'>(loadPdf ? 'typeset' : 'text');
+  // A stable loader, so switching views does not fetch the PDF again.
+  const load = useCallback(() => loadPdf!(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  async function copy(text: string, what: string) {
+    const result = await copyText(text).catch(() => undefined);
+    setCopied(result?.ok ? `${what} copied.` : 'Could not copy. Select the notes and copy them instead.');
   }
-  const example = notes.workedExample;
   return (
     <article className="notes">
       <div className="study-actions">
-        <button type="button" onClick={() => void copy()}>Copy notes</button>
+        {loadPdf && (
+          <div className="segmented" role="group" aria-label="Show notes as">
+            <button type="button" aria-pressed={view === 'typeset'} onClick={() => setView('typeset')}>Typeset</button>
+            <button type="button" aria-pressed={view === 'text'} onClick={() => setView('text')}>Text</button>
+          </div>
+        )}
+        <button type="button" onClick={() => void copy(notesMarkdown(notes, sourceName), 'Notes (Markdown)')}>Copy notes</button>
+        {notes.latex && <button type="button" className="secondary" onClick={() => void copy(notes.latex!, 'LaTeX source')}>Copy LaTeX</button>}
         <button type="button" className="secondary" onClick={rewrite}>Rewrite notes</button>
         <span role="status" className="hint">{copied}</span>
       </div>
+      {loadPdf && view === 'typeset' ? (
+        <div className="notes-pdf"><PdfFrame load={load} title={`${notes.title} (typeset notes)`} loadingText="Opening the typeset notes…" /></div>
+      ) : <NotesText notes={notes} sourceName={sourceName} openPage={openPage} />}
+      {!loadPdf && notes.latex === null && <p className="hint">These notes have no typeset version. Rewrite them to typeset again.</p>}
+    </article>
+  );
+}
+
+function NotesText({ notes, sourceName, openPage }: { notes: StudyNotes; sourceName: (id: string) => string; openPage: (s: Cited) => void }) {
+  const example = notes.workedExample;
+  return (
+    <div className="notes-text">
       <h4>{notes.title}</h4>
       <p>{notes.summary}</p>
       <h5>Key points</h5>
@@ -134,7 +159,7 @@ function Notes({ notes, sourceName, openPage, rewrite, copyText }: {
       <p>{example.problem} <PageLink source={example} sourceName={sourceName} openPage={openPage} /></p>
       <ol>{example.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
       <p><strong>Answer:</strong> {example.answer}</p>
-    </article>
+    </div>
   );
 }
 

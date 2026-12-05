@@ -49,6 +49,7 @@ REQUESTS = {
     "delete_video": ("DELETE", "/v1/videos/v-none", {}),
     "rename_video": ("PATCH", "/v1/videos/v-none", {"json": {"contract_version": "1.0.0", "title": "New"}}),
     "get_study": ("GET", "/v1/videos/v-none/study/notes", {}),
+    "study_pdf": ("GET", "/v1/videos/v-none/study/notes/pdf", {}),
     "write_study": ("POST", "/v1/videos/v-none/study", {"json": {"contract_version": "1.0.0", "kind": "notes"}}),
 }
 # Routes that read the account scope header. The others only need the bearer token (or nothing).

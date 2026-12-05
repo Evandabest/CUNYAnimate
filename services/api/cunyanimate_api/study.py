@@ -55,14 +55,29 @@ class StudyMaterials:
         try:
             self._evidence(conn, account_id, video_id)
             row = conn.execute(
-                "SELECT body_json, created_at FROM study_materials WHERE video_id = ? AND kind = ?", (video_id, kind),
+                "SELECT body_json, created_at, pdf IS NOT NULL FROM study_materials WHERE video_id = ? AND kind = ?",
+                (video_id, kind),
             ).fetchone()
         finally:
             conn.close()
         if row is None:
             raise ServiceError(404, "study_not_written", "Nothing written yet for this lesson.")
         return {"contract_version": "1.0.0", "video_id": video_id, "kind": kind,
-                "created_at": row[1], "content": json.loads(row[0])}
+                "created_at": row[1], "content": json.loads(row[0]), "has_pdf": bool(row[2])}
+
+    def pdf(self, account_id: str, video_id: str) -> bytes:
+        """CA-716: the notes' typeset PDF."""
+        conn = self._open()
+        try:
+            self._evidence(conn, account_id, video_id)
+            row = conn.execute(
+                "SELECT pdf FROM study_materials WHERE video_id = ? AND kind = 'notes' AND pdf IS NOT NULL", (video_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        if row is None:
+            raise ServiceError(404, "study_not_written", "These notes have no typeset PDF.")
+        return bytes(row[0])
 
     def write(self, account_id: str, video_id: str, body: object) -> dict:
         if not isinstance(body, dict) or set(body) != {"contract_version", "kind"} \
@@ -83,7 +98,8 @@ class StudyMaterials:
             self._busy.add(key)
         try:
             try:
-                content = self.writer.write(kind, evidence)
+                result = self.writer.write(kind, evidence)
+                content, pdf = result if isinstance(result, tuple) else (result, None)
             except Exception as failure:  # the writer's StudyFailure carries a fixed code; anything else is study_failed
                 code = getattr(failure, "code", None)
                 code = code if code in _FAILURES else "study_failed"
@@ -96,9 +112,10 @@ class StudyMaterials:
             try:
                 # The lesson may have been removed while writing; the foreign key then refuses the row.
                 conn.execute(
-                    "INSERT INTO study_materials (video_id, kind, body_json, created_at) VALUES (?, ?, ?, ?) "
-                    "ON CONFLICT (video_id, kind) DO UPDATE SET body_json = excluded.body_json, created_at = excluded.created_at",
-                    (video_id, kind, json.dumps(content, separators=(",", ":")), created),
+                    "INSERT INTO study_materials (video_id, kind, body_json, created_at, pdf) VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT (video_id, kind) DO UPDATE SET body_json = excluded.body_json, "
+                    "created_at = excluded.created_at, pdf = excluded.pdf",
+                    (video_id, kind, json.dumps(content, separators=(",", ":")), created, pdf),
                 )
             except sqlite3.IntegrityError:
                 raise _not_found() from None
@@ -107,4 +124,5 @@ class StudyMaterials:
         finally:
             with self._lock:
                 self._busy.discard(key)
-        return {"contract_version": "1.0.0", "video_id": video_id, "kind": kind, "created_at": created, "content": content}
+        return {"contract_version": "1.0.0", "video_id": video_id, "kind": kind, "created_at": created,
+                "content": content, "has_pdf": pdf is not None}
