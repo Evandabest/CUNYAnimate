@@ -13,36 +13,68 @@ def sample_frame(sample):
     return round(sample * FPS / SAMPLE_RATE)
 
 
+# Board layout in 1920x1080 units. Each visual gets a row as tall as its content (CA-703);
+# the renderer still shrinks any text that would not fit the space it is given.
+TOP, GAP, BOX_H, BOX_PITCH, TITLE_H = 120, 34, 66, 78, 66
+
+
 def board_items(visuals, frames):
     items = []
-    for row, visual in enumerate(visuals):
-        y = 135 + row * 190
+    y = TOP
+    for visual in visuals:
         at = frames[visual["narration_cue_id"]]
 
-        def chalk(text, x, top, width, size, color="white"):
+        def chalk(text, x, top, width, size, color="white", *, start=at):
             items.append({
                 "chalk": text, "x": x, "y": top, "width": width, "size": size,
-                "color": color, "at": at, "dur": 1, "quiet": True,
+                "color": color, "at": start, "dur": 1, "quiet": True,
             })
 
         match visual["type"]:
             case "labeled_diagram":
                 chalk(visual["title"], 105, y, 1710, "m")
                 labels = visual["labels"]
-                width = 1710 // min(3, len(labels))
+                columns = min(3, len(labels))
+                width = 1710 // columns
                 for index, label in enumerate(labels):
-                    x = 105 + index % 3 * width
-                    top = y + 57 + index // 3 * 72
-                    items.append({"stroke": "box", "points": [x, top, width - 25, 66], "at": at, "dur": 1})
-                    chalk(label, x + 14, top + 7, width - 53, "xs", "yellow")
+                    x = 105 + index % columns * width
+                    top = y + TITLE_H + index // columns * BOX_PITCH
+                    items.append({"stroke": "box", "points": [x, top, width - 25, BOX_H], "at": at, "dur": 1})
+                    chalk(label, x + 14, top + 9, width - 53, "xs", "yellow")
+                rows = -(-len(labels) // columns)
+                y += TITLE_H + (rows - 1) * BOX_PITCH + BOX_H + GAP
             case "state_transition":
-                chalk(visual["action"], 740, y, 430, "m", "yellow")
-                chalk(visual["before"], 105, y + 42, 570, "l")
-                items.append({"stroke": "arrow", "points": [745, y + 80, 1150, y + 80], "at": at, "dur": 1})
-                chalk(visual["after"], 1235, y + 42, 570, "l")
+                # The action sits above the arrow; the renderer keeps it on the space above the line.
+                chalk(visual["action"], 740, y, 430, "s", "yellow")
+                chalk(visual["before"], 105, y + 50, 570, "l")
+                items.append({"stroke": "arrow", "points": [745, y + 96, 1150, y + 96], "at": at, "dur": 1})
+                chalk(visual["after"], 1235, y + 50, 570, "l")
+                y += 50 + 96 + GAP
+            case "sequence_diagram":
+                chalk(visual["title"], 105, y, 1710, "m")
+                pitch = 1710 // len(visual["participants"])
+                lanes = {name: 105 + pitch * index + pitch // 2
+                         for index, name in enumerate(visual["participants"])}
+                top = y + TITLE_H
+                first_message = top + BOX_H + 40
+                bottom = first_message + 115 * len(visual["messages"]) + 12
+                for name, x in lanes.items():
+                    w = pitch - 34
+                    items.append({"stroke": "box", "points": [x - w // 2, top, w, BOX_H], "at": at, "dur": 1})
+                    chalk(name, x - w // 2 + 14, top + 9, w - 28, "xs")
+                    items.append({"stroke": "line", "points": [x, top + BOX_H, x, bottom], "at": at, "dur": 1})
+                for index, message in enumerate(visual["messages"]):
+                    start = frames[message["narration_cue_id"]]
+                    first, last = lanes[message["sender"]], lanes[message["receiver"]]
+                    label_y = first_message + 115 * index
+                    left, right = sorted((first, last))
+                    chalk(message["label"], left + 24, label_y, right - left - 48, "xs", "yellow", start=start)
+                    items.append({"stroke": "arrow", "points": [first, label_y + 62, last, label_y + 62],
+                                  "at": start, "dur": 10, "color": "yellow"})
             case "worked_step":
                 chalk(f'{visual["step_number"]}. {visual["title"]}', 105, y, 1710, "m")
-                chalk(visual["expression"], 105, y + 57, 1710, "s", "yellow")
+                chalk(visual["expression"], 105, y + TITLE_H, 1710, "s", "yellow")
+                y += TITLE_H + 110 + GAP
     return items
 
 

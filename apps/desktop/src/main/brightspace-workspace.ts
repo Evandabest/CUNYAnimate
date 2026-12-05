@@ -92,8 +92,8 @@ export function createBrightspaceWorkspace(client: BrowsingClient, service?: Ret
       });
     },
     listCourses() {
-      return read(async () => (await client.listCourses()).map(({ courseId, title, code, sourceUrl, canAccess }) =>
-        ({ courseId, title, code, sourceUrl: browsingLink(sourceUrl), canAccess })));
+      return read(async () => (await client.listCourses()).map(({ courseId, title, code, sourceUrl, canAccess, status }) =>
+        ({ courseId, title, code, sourceUrl: browsingLink(sourceUrl), canAccess, status })));
     },
     listDocuments(courseId) {
       const generation = sources.generation();

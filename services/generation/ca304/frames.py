@@ -138,6 +138,8 @@ svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .yellow { color: #f2d27a; } .white { color: #f1efe6; }
 .xs { font-size: 34px; } .s { font-size: 42px; } .m { font-size: 46px; } .l { font-size: 70px; }
 line, rect { stroke: #ebe8dc; stroke-width: 4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.lifeline { stroke: #a4b3a9; stroke-dasharray: 8 10; stroke-width: 2; }
+.message { stroke: #f2d27a; }
 </style></head>
 <body><div id="frame"><div id="board"><svg id="svg" viewBox="0 0 1920 1080" preserveAspectRatio="none">
 <defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -164,27 +166,99 @@ data.segments.forEach((segment, index) => {
       const [x, y, w, h] = item.points;
       node = document.createElementNS(NS, 'rect');
       Object.entries({ x, y, width: w, height: h, rx: 6, pathLength: 1 }).forEach(([k, v]) => node.setAttribute(k, v));
-    } else if (item.stroke === 'arrow') {
+    } else if (item.stroke === 'arrow' || item.stroke === 'line') {
       const [x1, y1, x2, y2] = item.points;
       node = document.createElementNS(NS, 'line');
-      Object.entries({ x1, y1, x2, y2, pathLength: 1, 'marker-end': 'url(#head)' }).forEach(([k, v]) => node.setAttribute(k, v));
+      Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => node.setAttribute(k, v));
+      if (item.stroke === 'arrow') {
+        node.setAttribute('marker-end', 'url(#head)');
+        if (item.color === 'yellow') node.setAttribute('class', 'message');
+      } else node.setAttribute('class', 'lifeline');
     } else continue;
     node.style.display = 'none';
     svg.appendChild(node);
-    nodes.push({ node, text: item.chalk !== undefined });
+    nodes.push({ node, item, segment: index, text: item.chalk !== undefined });
   }
 });
-window.renderState = (state) => {
+function drawState(state) {
   state.forEach((progress, i) => {
-    const { node, text } = nodes[i];
+    const { node, item, text } = nodes[i];
     node.style.display = progress > 0 ? '' : 'none';
     if (progress <= 0) return;
     if (text) node.style.clipPath = progress >= 1 ? '' : `inset(0 ${(1 - progress) * 100}% 0 0)`;
-    else { node.style.strokeDasharray = '1'; node.style.strokeDashoffset = String(1 - progress); }
+    else if (item.stroke === 'arrow') {
+      const [x1, y1, x2, y2] = item.points;
+      node.setAttribute('x2', x1 + (x2 - x1) * progress);
+      node.setAttribute('y2', y1 + (y2 - y1) * progress);
+    } else if (item.stroke === 'box') {
+      node.style.strokeDasharray = '1';
+      node.style.strokeDashoffset = String(1 - progress);
+    }
   });
+}
+window.renderState = (state) => {
+  drawState(state);
   return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
 };
-window.boardReady = document.fonts.ready.then(() => nodes.length);
+// CA-703: shrink any text that would run out of its box, into an arrow or into the next row.
+// Only items of the same scene can share the board, so each scene is measured on its own.
+function spanOf(item) {
+  if (item.stroke === 'box') return [item.points[0], item.points[0] + item.points[2]];
+  if (item.stroke === 'arrow') return [Math.min(item.points[0], item.points[2]), Math.max(item.points[0], item.points[2])];
+  if (item.stroke === 'line') return [item.points[0], item.points[2]];
+  return [item.x, item.x + item.width];
+}
+function topOf(item) {
+  if (item.stroke === 'box') return item.points[1];
+  if (item.stroke === 'arrow') return Math.min(item.points[1], item.points[3]) - 8;
+  if (item.stroke === 'line') return Math.min(item.points[1], item.points[3]);
+  return item.y;
+}
+function fitScene(mine) {
+  mine.forEach(n => { n.node.style.display = ''; });
+  for (const n of mine) {
+    if (!n.text) continue;
+    const item = n.item;
+    const box = mine.find(o => o.item.stroke === 'box' && item.x >= o.item.points[0] && item.y >= o.item.points[1]
+      && item.x < o.item.points[0] + o.item.points[2] && item.y < o.item.points[1] + o.item.points[3]);
+    let limit;
+    if (box) limit = box.item.points[1] + box.item.points[3] - 4 - item.y;
+    else {
+      let next = 1060;
+      for (const o of mine) {
+        if (o === n) continue;
+        const [a, b] = spanOf(o.item);
+        const edge = topOf(o.item) - 6;
+        if (edge > item.y + 4 && a < item.x + item.width && b > item.x) next = Math.min(next, edge);
+      }
+      limit = next - item.y;
+    }
+    const div = n.node.firstChild;
+    const base = parseFloat(getComputedStyle(div).fontSize);
+    let size = base;
+    // Prefer one line, slightly smaller, over an awkward wrap; wrap only when that is not enough.
+    div.style.whiteSpace = 'nowrap';
+    while (size > base * 0.7 && div.scrollWidth > item.width + 1) {
+      size -= 1;
+      div.style.fontSize = size + 'px';
+    }
+    if (div.scrollWidth > item.width + 1) {
+      size = base;
+      div.style.fontSize = '';
+      div.style.whiteSpace = '';
+    }
+    while (size > base * 0.5 && (div.scrollHeight > limit || div.scrollWidth > item.width + 1)) {
+      size -= 1;
+      div.style.fontSize = size + 'px';
+    }
+    n.node.setAttribute('height', Math.max(limit, div.scrollHeight));
+  }
+  mine.forEach(n => { n.node.style.display = 'none'; });
+}
+window.boardReady = document.fonts.ready.then(() => {
+  data.segments.forEach((_, s) => fitScene(nodes.filter(n => n.segment === s)));
+  return nodes.length;
+});
 </script></body></html>
 """
 
@@ -198,11 +272,12 @@ class FrameRenderer:
     """Renders workspace/lesson.mp4 from lecture.json, timeline.json and narration.wav."""
 
     name = "chrome-screenshots+ffmpeg"
+    reports_progress = True  # CA-707: render() accepts fraction=
 
     def __init__(self, browser: Path):
         self.browser = browser.resolve()
 
-    def render(self, workspace: Path, checkpoint):
+    def render(self, workspace: Path, checkpoint, fraction=lambda done: None):
         if sys.platform != "darwin":
             raise RuntimeError("Render isolation requires macOS.")
         ffmpeg = shutil.which("ffmpeg")
@@ -249,8 +324,10 @@ class FrameRenderer:
                     start_new_session=True,
                 )
                 boundaries = [frame for frame, _ in changes] + [total]
-                for (first, state), following in zip(changes, boundaries[1:]):
+                for shot_index, ((first, state), following) in enumerate(zip(changes, boundaries[1:])):
                     checkpoint()
+                    # Screenshots are most of the work; encoding the rest is the last 10%.
+                    fraction(0.9 * shot_index / len(changes))
                     chrome.send("Runtime.evaluate", {"expression": f"window.renderState({json.dumps(state)})",
                                                      "awaitPromise": True}, checkpoint=checkpoint)
                     shot = chrome.send("Page.captureScreenshot", {"format": "jpeg", "quality": JPEG_QUALITY,
@@ -270,6 +347,7 @@ class FrameRenderer:
                         pass
                 if encoder.returncode:
                     raise RuntimeError("FFmpeg could not encode the lesson.")
+                fraction(1.0)
             finally:
                 if encoder and encoder.poll() is None:
                     stop_process_group(encoder)

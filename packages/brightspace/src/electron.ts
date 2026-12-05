@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BrightspaceClient, BrightspaceError, type BrowserSession, type SessionStore } from '@cunyanimate/brightspace';
+import { mergeSetCookies, validCookie, type TenantCookie } from './cookies.ts';
 
 const tenantBaseUrl = 'https://brightspace.cuny.edu/';
 const origin = new URL(tenantBaseUrl).origin;
 
-type TenantCookie = { name: string; value: string; path: string; expires: number | null };
 type Snapshot = { origin: string; cookies: TenantCookie[] };
 
 function storageError() {
@@ -19,12 +19,6 @@ function usableCookies(cookies: TenantCookie[], path: string) {
     && (path === cookie.path || path.startsWith(cookie.path.endsWith('/') ? cookie.path : cookie.path + '/')));
 }
 
-function validCookie(cookie: Partial<TenantCookie> | null): cookie is TenantCookie {
-  return !!cookie && typeof cookie.name === 'string' && /^[!#$%&'*+.^_`|~\w-]+$/.test(cookie.name)
-    && typeof cookie.value === 'string' && /^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]*$/.test(cookie.value)
-    && typeof cookie.path === 'string' && cookie.path.startsWith('/')
-    && (cookie.expires === null || Number.isFinite(cookie.expires));
-}
 
 function encryptedStore(path: string): SessionStore<Snapshot> {
   async function ensureEncryption() {
@@ -110,8 +104,9 @@ function browserSession(): BrowserSession<Snapshot> {
         await partition.clearStorageData().catch(() => {});
       }
     },
-    async open(snapshot) {
+    async open(snapshot, refreshed) {
       if (snapshot.origin !== origin) throw storageError();
+      let current = snapshot;
       return async (input, init) => {
         const url = new URL(String(input));
         if (url.origin !== origin || !url.pathname.startsWith('/d2l/api/')
@@ -119,10 +114,16 @@ function browserSession(): BrowserSession<Snapshot> {
           throw new BrightspaceError('invalid_request', 'Brightspace requests must target the configured tenant.');
         }
         const headers = new Headers(init.headers);
-        const cookies = usableCookies(snapshot.cookies, url.pathname)
+        const cookies = usableCookies(current.cookies, url.pathname)
           .sort((left, right) => right.path.length - left.path.length);
         headers.set('Cookie', cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '));
-        return fetch(url, { ...init, headers, redirect: 'manual' });
+        const response = await fetch(url, { ...init, headers, redirect: 'manual' });
+        const next = mergeSetCookies(current.cookies, response.headers.getSetCookie(), url.hostname);
+        if (next) {
+          current = { origin, cookies: next };
+          refreshed?.(current);
+        }
+        return response;
       };
     },
   };

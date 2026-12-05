@@ -249,8 +249,45 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
     retryJob(account: ActiveAccount, jobId: string, signal: AbortSignal) {
       return post(`/v1/jobs/${encodeURIComponent(jobId)}/retry`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
     },
+    getStudy(account: ActiveAccount, videoId: string, kind: 'notes' | 'quiz', signal: AbortSignal) {
+      return request('GET', `/v1/videos/${encodeURIComponent(videoId)}/study/${kind}`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    writeStudy(account: ActiveAccount, videoId: string, kind: 'notes' | 'quiz', signal: AbortSignal) {
+      return request('POST', `/v1/videos/${encodeURIComponent(videoId)}/study`, JSON.stringify({ contract_version: contractVersion, kind }),
+        { 'X-Account-Scope': account.scopeToken, 'Content-Type': 'application/json' }, signal, 300_000);
+    },
+    async notesPdf(account: ActiveAccount, videoId: string, signal: AbortSignal) {
+      let response: Response;
+      try {
+        response = await fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}/study/notes/pdf`, base), {
+          headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken },
+          signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]), redirect: 'error',
+        });
+      } catch {
+        throw new LocalIngestionError('local_service_unreachable');
+      }
+      if (!response.ok) throw new LocalIngestionError(response.status === 404 ? 'study_not_written' : 'ingestion_failed');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.byteLength > 10 * 1024 * 1024 || new TextDecoder().decode(bytes.slice(0, 4)) !== '%PDF') {
+        throw new LocalIngestionError('invalid_video_response');
+      }
+      return bytes;
+    },
+    getVideo(account: ActiveAccount, videoId: string, signal: AbortSignal) {
+      return request('GET', `/v1/videos/${encodeURIComponent(videoId)}`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
     listVideos(account: ActiveAccount, signal: AbortSignal) {
       return request('GET', '/v1/videos', undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    async renameVideo(account: ActiveAccount, videoId: string, title: string, signal: AbortSignal) {
+      const response = await fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}`, base), {
+        method: 'PATCH', body: JSON.stringify({ contract_version: contractVersion, title }),
+        headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken, 'Content-Type': 'application/json' },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]), redirect: 'error',
+      }).catch(() => { throw new LocalIngestionError('local_service_unreachable'); });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new LocalIngestionError(response.status === 404 ? 'video_not_found' : 'invalid_title');
+      return data;
     },
     async deleteVideo(account: ActiveAccount, videoId: string, signal: AbortSignal) {
       const response = await fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}`, base), {

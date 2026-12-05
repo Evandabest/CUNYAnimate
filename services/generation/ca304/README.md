@@ -2,6 +2,18 @@
 
 The worker turns a frozen CA-204 storyboard into a staged MP4, WebVTT captions, and a source manifest. The stack fixture traces an empty stack through a push and a pop using the CA-204 synthetic source.
 
+## HyperFrames on macOS
+
+From the repository root, install the pinned local CLI with Node 24 and npm.
+
+```sh
+npm ci --ignore-scripts --prefix services/generation/ca304/hyperframes-runtime
+```
+
+Set `CUNYANIMATE_RENDERER=hyperframes` when starting the live API. Use the same Chrome and FFmpeg prerequisites as the default renderer. HyperFrames seeks the app-owned HTML and SVG board on each frame. The worker muxes its original narration and continues to generate the same WebVTT and page-citation artifacts. The CLI runs with telemetry disabled and network access limited to loopback in a macOS sandbox. Leave `CUNYANIMATE_RENDERER=frames` to use the lightweight screenshot renderer.
+
+The storyboard can use a sequence diagram for protocols or message exchanges supported by the approved excerpts. Each labeled arrow draws when its narration cue starts. The same diagram also works with the default renderer.
+
 ## Local fixture
 
 Use macOS, Python 3.10+, Git, Node 22.12+ on the Node 22 line, npm, `ffmpeg`, `ffprobe`, and a local Chrome or Chromium executable. The renderer uses macOS `sandbox-exec` and POSIX process groups. Run from the repository root.

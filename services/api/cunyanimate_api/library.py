@@ -18,8 +18,15 @@ from .errors import ServiceError
 CONTRACT_VERSION = "1.0.0"
 _COLUMNS = (
     "video_id, job_id, course_id, duration_seconds, sources_json, created_at, "
-    "video_path, captions_path"
+    "video_path, captions_path, title, question"
 )
+MAX_TITLE_CHARS = 120
+
+
+def default_title(question: str | None) -> str:
+    """A lesson's first title: its question on one line, trimmed to the title limit."""
+    text = " ".join((question or "").split()) or "Untitled lesson"
+    return text if len(text) <= MAX_TITLE_CHARS else text[: MAX_TITLE_CHARS - 1].rstrip() + "…"
 
 
 def _not_found() -> ServiceError:
@@ -27,7 +34,7 @@ def _not_found() -> ServiceError:
 
 
 def _entry(row) -> dict:
-    video_id, job_id, course_id, duration, sources_json, created_at, _video, captions = row
+    video_id, job_id, course_id, duration, sources_json, created_at, _video, captions, title, question = row
     return {
         "contract_version": CONTRACT_VERSION,
         "video_id": video_id,
@@ -35,6 +42,8 @@ def _entry(row) -> dict:
         "course_id": course_id,
         "duration_seconds": duration,
         "created_at": created_at,
+        "title": title or default_title(question),
+        "question": question or "",
         "sources": json.loads(sources_json),
         "captions_format": captions.rsplit(".", 1)[-1],
         "media": {
@@ -82,7 +91,65 @@ class Library:
         return row
 
     def get(self, account_id: str, video_id: str) -> dict:
-        return _entry(self._row(account_id, video_id))
+        """One lesson, with its scenes timed against the video and the pages each scene cites (CA-710)."""
+        row = self._row(account_id, video_id)
+        entry = _entry(row)
+        entry["scenes"] = self._scenes(account_id, video_id, entry["sources"])
+        return entry
+
+    def _scenes(self, account_id: str, video_id: str, sources: list[dict]) -> list[dict]:
+        conn = self._open()
+        try:
+            found = conn.execute(
+                "SELECT source_path FROM videos WHERE video_id = ? AND account_id = ?", (video_id, account_id),
+            ).fetchone()
+        finally:
+            conn.close()
+        path = self.paths.resolve_inside_videos(found[0]) if found else None
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else {}
+            rate = manifest.get("sample_rate")
+            cited = manifest.get("sources", {})
+            links = {source["document_id"]: source.get("origin_link") for source in sources}
+            scenes = []
+            for scene in manifest.get("scenes", []):
+                pages = []
+                for source_id in scene.get("citation_ids", []):
+                    source = cited.get(source_id)
+                    if isinstance(source, dict) and isinstance(source.get("page"), int):
+                        page = {"document_id": str(source["document_id"]), "page": source["page"],
+                                "origin_link": links.get(str(source["document_id"]))}
+                        if page not in pages:
+                            pages.append(page)
+                scenes.append({
+                    "id": str(scene["id"]),
+                    "start_seconds": round(scene["start_sample"] / rate, 3),
+                    "end_seconds": round(scene["end_sample"] / rate, 3),
+                    "sources": sorted(pages, key=lambda item: (item["document_id"], item["page"])),
+                })
+            return scenes
+        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
+            return []  # an older or partial manifest: the lesson still plays, without the timed sources
+
+    def rename(self, account_id: str, video_id: str, body: object) -> dict:
+        """CA-708: set a lesson's title. The body is exactly {contract_version, title}."""
+        if (not isinstance(body, dict) or set(body) != {"contract_version", "title"}
+                or body["contract_version"] != CONTRACT_VERSION or not isinstance(body["title"], str)):
+            raise ServiceError(400, "invalid_request", "Send a title for the lesson.")
+        title = " ".join(body["title"].split())
+        if not title or len(title) > MAX_TITLE_CHARS:
+            raise ServiceError(400, "invalid_request", f"Use a title of 1 to {MAX_TITLE_CHARS} characters.")
+        conn = self._open()
+        try:
+            changed = conn.execute(
+                "UPDATE videos SET title = ? WHERE video_id = ? AND account_id = ? AND deletion_state = 'active'",
+                (title, video_id, account_id),
+            ).rowcount
+        finally:
+            conn.close()
+        if changed != 1:
+            raise _not_found()
+        return self.get(account_id, video_id)
 
     def media_file(self, account_id: str, video_id: str, kind: str) -> tuple[Path, str]:
         """Resolve a database ID to a file inside the private media directory."""

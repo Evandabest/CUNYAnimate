@@ -14,7 +14,8 @@ export class BrightspaceError extends Error {
 
 export interface BrowserSession<S> {
   signIn(signal: AbortSignal): Promise<S>;
-  open(snapshot: S): Promise<typeof fetch>;
+  /** `refreshed` receives the snapshot whenever Brightspace rotates its cookies, so it can be saved. */
+  open(snapshot: S, refreshed?: (snapshot: S) => void): Promise<typeof fetch>;
 }
 
 export interface SessionStore<S> {
@@ -37,7 +38,27 @@ type Course = {
   code: string | null;
   sourceUrl: string | null;
   canAccess: boolean;
+  /** CA-706: current-term courses are shown by default; archived ones on request. */
+  status: 'current' | 'archived';
 };
+
+// CUNY course names start with the term, e.g. "2026 FA [1] CSC 30400 ...". End of each term, as month (0-based) and day.
+const TERM_ENDS: Record<string, [number, number]> = { WI: [0, 31], SP: [4, 31], SU: [7, 31], FA: [11, 31] };
+const TERM_GRACE_DAYS = 21;
+
+/** Classify an enrollment as current or archived from Brightspace's access dates and, failing those, the CUNY term in its name. */
+export function courseStatus(access: Record<string, unknown>, name: string, now = Date.now()): 'current' | 'archived' {
+  if (access.IsActive === false) return 'archived';
+  const end = typeof access.EndDate === 'string' ? Date.parse(access.EndDate) : NaN;
+  if (!Number.isNaN(end)) return end < now ? 'archived' : 'current';
+  const term = /^\s*(\d{4})\s+(WI|SP|SU|FA)\b/i.exec(name);
+  if (term) {
+    const [month, day] = TERM_ENDS[term[2].toUpperCase()];
+    const ends = Date.UTC(Number(term[1]), month, day) + TERM_GRACE_DAYS * 86_400_000;
+    if (ends < now) return 'archived';
+  }
+  return 'current';
+}
 
 type Document = {
   courseId: string;
@@ -93,6 +114,7 @@ export class BrightspaceClient<S> {
   readonly leVersion: string;
   private readonly browser: BrowserSession<S>;
   private readonly store: SessionStore<S>;
+  private readonly keepAliveMs: number;
   private lifetime = new AbortController();
   private active: ActiveSession | null = null;
   private changing = false;
@@ -108,6 +130,8 @@ export class BrightspaceClient<S> {
     leVersion?: string;
     browser: BrowserSession<S>;
     store: SessionStore<S>;
+    /** How often a connected session is touched so Brightspace's idle timeout does not end it; 0 disables. */
+    keepAliveMs?: number;
   }) {
     const url = new URL(options.origin);
     if (url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') {
@@ -121,6 +145,7 @@ export class BrightspaceClient<S> {
     }
     this.browser = options.browser;
     this.store = options.store;
+    this.keepAliveMs = options.keepAliveMs ?? 10 * 60_000;
   }
 
   getConnectionState(): ConnectionState {
@@ -250,14 +275,22 @@ export class BrightspaceClient<S> {
       const snapshot = interactive ? await this.browser.signIn(signal) : await this.store.load();
       assertRunning(signal);
       if (snapshot === null) return this.update('signed_out');
-      const fetcher = await this.browser.open(snapshot);
+      let latest: S = snapshot;
+      let confirmed = !interactive;
+      const fetcher = await this.browser.open(snapshot, (next) => {
+        // Keep the saved session in step with cookies Brightspace rotates; a failed save only costs a sign-in later.
+        latest = next;
+        if (confirmed && !signal.aborted) void this.store.save(next).catch(() => {});
+      });
       const identity = object(await this.json(fetcher, this.path('lp', 'users/whoami'), signal));
       const accountId = createHash('sha256').update(`${this.origin}\n${id(identity.Identifier)}`).digest('hex');
       await this.readCourses(fetcher, signal);
       assertRunning(signal);
-      if (interactive) await this.store.save(snapshot);
+      if (interactive) await this.store.save(latest);
+      confirmed = true;
       assertRunning(signal);
       this.active = { accountId, fetch: fetcher, signal };
+      this.keepAlive(this.active);
       return this.update('connected', accountId);
     } catch (cause) {
       if (signal.aborted) throw canceled();
@@ -266,6 +299,19 @@ export class BrightspaceClient<S> {
       else this.update(error.code === 'session_expired' ? 'session_expired' : 'error', null, error);
       throw error;
     }
+  }
+
+  private keepAlive(active: ActiveSession) {
+    if (!this.keepAliveMs) return;
+    const timer = setInterval(() => {
+      if (this.active !== active) {
+        clearInterval(timer);
+        return;
+      }
+      void this.withSession(active, () => this.json(active.fetch, this.path('lp', 'users/whoami'), active.signal)).catch(() => {});
+    }, this.keepAliveMs);
+    (timer as { unref?: () => void }).unref?.();
+    active.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
   }
 
   private update(state: ConnectionState['state'], account_id: string | null = null, error?: BrightspaceError) {
@@ -311,6 +357,7 @@ export class BrightspaceClient<S> {
         courses.push({
           courseId: id(org.Id), title: title(org.Name), code: typeof org.Code === 'string' ? org.Code : null,
           sourceUrl: this.sourceUrl(org.HomeUrl), canAccess: access.CanAccess,
+          status: courseStatus(access, typeof org.Name === 'string' ? org.Name : ''),
         });
       }
       const paging = object(body.PagingInfo);

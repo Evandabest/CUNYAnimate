@@ -28,3 +28,9 @@ npm run smoke:brightspace --workspace @cunyanimate/desktop -- \
 ```
 
 Set `APPROVED_COURSE_ID` and `APPROVED_TOPIC_ID` to the numeric IDs for the approved enrollment and PDF topic. The command opens institution sign-in in an isolated temporary profile. Complete sign-in and MFA there. It checks the enrollment, downloads only the selected PDF into memory, and validates that the source link belongs to the tenant. It reports stage outcomes and error codes, clears the temporary session, and exits. Close the sign-in window to cancel. Set `CUNYANIMATE_BRIGHTSPACE_LP_VERSION` and `CUNYANIMATE_BRIGHTSPACE_LE_VERSION` if tenant administrators confirm different versions. See the [pilot checklist](../../docs/implementation/wave-05-release-candidate/CA-502.md#authorized-smoke) for the installed-app scenarios.
+
+## Session lifetime (CA-705)
+
+- While the app is connected, the client sends an authenticated `GET users/whoami` every 10 minutes (`keepAliveMs`, `0` disables) so Brightspace's idle timeout does not end the session while the app is open.
+- Cookies that Brightspace rotates through `Set-Cookie` on API responses are merged into the session (`src/cookies.ts`) and saved to the encrypted snapshot, so a restart restores the current session rather than the original sign-in.
+- The app cannot outlast CUNY's absolute session lifetime or a password change. When Brightspace ends the session, the app shows "Sign in again" once; the header also offers "Sign in again" at any time.

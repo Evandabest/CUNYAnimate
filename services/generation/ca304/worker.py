@@ -10,6 +10,7 @@ from ..ca204.storyboard import (
     FrozenStoryboard, MAX_NARRATION_CHARS, MAX_SCENES, OutputBudget, validate_and_freeze,
 )
 from .audio import Voice, synthesize_scene, write_pcm
+from .hyperframes import HyperFramesRenderer
 from .limits import WorkerLimits, check_storage, stage_checkpoint
 from .timeline import make_inputs
 from .toolkit import ToolkitRenderer
@@ -50,6 +51,7 @@ def validated_storyboard(frozen):
 def render_storyboard(
     frozen: FrozenStoryboard | dict, work_dir: Path, voice: Voice, renderer, *,
     progress=lambda stage: None, cancelled=lambda: False, limits=WorkerLimits(),
+    fraction=lambda done: None,
 ) -> Path:
     """Return the final source manifest path in a private, unique attempt directory."""
 
@@ -76,9 +78,10 @@ def render_storyboard(
         synthesis_checkpoint = stage_checkpoint(check_workspace, limits.synthesis_seconds, "Narration synthesis")
         progress("synthesizing")
         clips = []
-        for scene in storyboard["scenes"]:
+        for index, scene in enumerate(storyboard["scenes"]):
             synthesis_checkpoint()
             clips.append(synthesize_scene(scene, voice, audio / f'{scene["id"]}.wav', synthesis_checkpoint))
+            fraction((index + 1) / len(storyboard["scenes"]))
 
         synthesis_checkpoint()
         progress("timing")
@@ -91,12 +94,16 @@ def render_storyboard(
         check_workspace()
         progress("rendering")
         render_started = monotonic()
-        if isinstance(renderer, ToolkitRenderer):
-            render_checkpoint = stage_checkpoint(checkpoint, limits.render_seconds, "Toolkit render")
+        if isinstance(renderer, (ToolkitRenderer, HyperFramesRenderer)):
+            renderer_checkpoint = checkpoint if isinstance(renderer, ToolkitRenderer) else check_workspace
+            render_checkpoint = stage_checkpoint(renderer_checkpoint, limits.render_seconds, "Lesson render")
             renderer.render(workspace, render_checkpoint, limits=limits)
         else:
             render_checkpoint = stage_checkpoint(check_workspace, limits.render_seconds, "Toolkit render")
-            renderer.render(workspace, render_checkpoint)
+            if getattr(renderer, "reports_progress", False):
+                renderer.render(workspace, render_checkpoint, fraction=fraction)
+            else:
+                renderer.render(workspace, render_checkpoint)
         render_checkpoint()
         render_seconds = monotonic() - render_started
         check_workspace()

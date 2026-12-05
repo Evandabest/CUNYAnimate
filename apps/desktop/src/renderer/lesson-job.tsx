@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LessonJob, LessonJobsAdapter, LessonLibraryAdapter, LessonVideo } from '../shared/desktop';
-import { LessonPlayer } from './lesson-player';
+import type { CourseWorkspaceAdapter, LessonJob, LessonJobsAdapter, LessonLibraryAdapter, LessonVideo } from '../shared/desktop';
+import { LessonPlayer, type PlayerApi } from './lesson-player';
 
 const stages = {
   planning: 'Planning the lesson',
@@ -19,12 +19,13 @@ function status(job: LessonJob) {
   }
 }
 
-export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources, onCompleted }: {
+export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources, onCompleted, onRegenerate }: {
   initialJob: LessonJob;
-  desktop: LessonJobsAdapter & Partial<LessonLibraryAdapter>;
+  desktop: LessonJobsAdapter & Partial<LessonLibraryAdapter & Pick<CourseWorkspaceAdapter, 'listDocuments'>>;
   reconnect: () => void;
   refreshSources: () => void;
   onCompleted?: () => void;
+  onRegenerate?: (lesson: LessonVideo) => void;
 }) {
   const [job, setJob] = useState(initialJob);
   const [busy, setBusy] = useState(false);
@@ -99,7 +100,14 @@ export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources,
     <section className="source-preview" aria-labelledby="lesson-job-heading">
       <h3 id="lesson-job-heading">Lesson progress</h3>
       <p role="status">{status(job)} · Attempt {job.attempt}</p>
-      {lesson && <LessonPlayer lesson={lesson} label="Your new lesson" />}
+      {running && (
+        <div className="job-progress">
+          <progress id="lesson-progress" max={1} value={job.progress ?? 0} aria-label="Lesson progress" />
+          <span aria-hidden="true">{Math.round((job.progress ?? 0) * 100)}%</span>
+        </div>
+      )}
+      {lesson && <LessonPlayer key={lesson.videoId} lesson={lesson} label="Your new lesson" onRegenerate={onRegenerate}
+        desktop={desktop.getLesson && desktop.openLessonSource && desktop.readLecturePdf && desktop.getStudy && desktop.writeStudy && desktop.copyText && desktop.readNotesPdf && desktop.listDocuments ? desktop as PlayerApi : undefined} />}
       {job.error && <p role="alert">{job.error.message}</p>}
       {feedback && <p role="alert">{feedback}</p>}
       {running && <button type="button" className="secondary" disabled={busy} onClick={() => void change(desktop.cancelLessonJob)}>Cancel lesson</button>}

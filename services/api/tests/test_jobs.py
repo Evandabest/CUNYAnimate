@@ -20,7 +20,7 @@ from cunyanimate_api import AppConfig, create_app, db as dbmod, ingest
 from cunyanimate_api.fake_worker import FakeWorker
 from cunyanimate_api.jobs import JobManager, STAGES
 
-from .conftest import TOKEN
+from .conftest import LATEST_SCHEMA, TOKEN
 from .test_contracts import REGISTRY, SCHEMAS
 from .pdf_factory import make_pdf
 from .test_documents import AUTH, activate, meta, post
@@ -126,8 +126,8 @@ def test_migration_0004_upgrades_schema_3_database(tmp_path):
         "INSERT INTO previews VALUES ('p1','acct-1','course-1',NULL,'q','[]','2030-01-01T00:00:00+00:00',"
         "'2030-01-01T01:00:00+00:00',NULL)")
     conn.close()
-    assert dbmod.run_migrations(db_path) == 4
-    assert dbmod.run_migrations(db_path) == 4
+    assert dbmod.run_migrations(db_path) == LATEST_SCHEMA
+    assert dbmod.run_migrations(db_path) == LATEST_SCHEMA
     conn = sqlite3.connect(db_path)
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert {"jobs", "evidence_snapshots", "videos", "job_stage_log"} <= names
@@ -148,7 +148,7 @@ def test_schema_3_database_with_indexed_pdf_upgrades_and_generates(tmp_path, mon
     monkeypatch.undo()
 
     app, client, manager, _ = build(cfg)  # upgrades to 4 and reconciles an empty store
-    assert client.get("/v1/health").get_json()["schema_version"] == 4
+    assert client.get("/v1/health").get_json()["schema_version"] == LATEST_SCHEMA
     activate(client)
     new_job(client)
     manager.run_one()
@@ -219,7 +219,7 @@ def test_end_to_end_with_worker_loops_and_library(config):
         video = videos[0]
         assert {(s["document_id"], s["page"]) for s in video["sources"]} >= {("stack-lecture", 3)}
         assert all(s["origin_link"] and s["source_revision"] for s in video["sources"])
-        assert client.get(f"/v1/videos/{video['video_id']}", headers=hdr()).get_json() == video
+        assert client.get(f"/v1/videos/{video['video_id']}", headers=hdr()).get_json() == {**video, "scenes": []}
         media = client.get(video["media"]["video"], headers=hdr())
         assert media.status_code == 200 and media.mimetype == "video/mp4"
         assert media.data.startswith(b"\x00\x00\x00\x18ftyp")
@@ -809,3 +809,144 @@ def test_published_lessons_are_copied_to_the_lessons_folder_when_configured(tmp_
         assert json.loads((folder / "lesson.json").read_text())["video_id"] == video["video_id"]
     finally:
         manager.shutdown()
+
+
+def test_job_progress_moves_forward_through_stages_and_ends_at_one(config):
+    # CA-707: overall progress follows the stage spans and the worker's fraction within a stage.
+    seen = []
+
+    worker = FakeWorker()
+
+    app, client, manager, _ = build(config, worker=worker)
+    activate(client)
+    seed(client)
+    job_id = new_job(client)
+
+    def watch():
+        seen.append(status(client, job_id).get_json()["progress"])
+
+    original = FakeWorker.run
+
+    def run(self, ctx):
+        stage_progress = ctx.progress
+
+        def progress(stage):
+            stage_progress(stage)
+            watch()
+            if stage == "rendering":
+                for done in (0.2, 0.5, 0.4, 1.0):  # 0.4 must not move the bar backwards
+                    ctx.fraction(done)
+                    watch()
+
+        ctx.progress = progress
+        return original(self, ctx)
+
+    worker.run = run.__get__(worker)
+    try:
+        manager.run_one()
+        final = status(client, job_id).get_json()
+    finally:
+        manager.shutdown()
+    assert seen[0] == 0.0
+    assert seen == sorted(seen), seen
+    assert 0.6 < seen[seen.index(max(s for s in seen if s < 0.95))] <= 0.95
+    assert final["state"] == "completed" and final["progress"] == 1.0
+    JOB_V.validate(final)
+
+
+def test_queued_job_reports_zero_progress(env):
+    app, client, manager, _ = env
+    job = status(client, new_job(client)).get_json()
+    assert job["state"] == "queued" and job["progress"] == 0.0
+
+
+def test_lessons_keep_their_question_and_can_be_renamed(env, two_accounts):
+    # CA-708
+    app, client, manager, _ = env
+    new_job(client)
+    manager.run_one()
+    video = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]
+    assert video["question"] and video["title"] == " ".join(video["question"].split())[:120]
+
+    def rename(body, scope="scope-1"):
+        return client.patch(f"/v1/videos/{video['video_id']}", headers=hdr(scope), json=body)
+
+    renamed = rename({"contract_version": "1.0.0", "title": "  Stack   basics  "})
+    assert renamed.status_code == 200 and renamed.get_json()["title"] == "Stack basics"
+    assert client.get(f"/v1/videos/{video['video_id']}", headers=hdr()).get_json()["title"] == "Stack basics"
+    for bad in ({"contract_version": "1.0.0", "title": " "}, {"contract_version": "1.0.0", "title": "x" * 121},
+                {"title": "No version"}, {"contract_version": "1.0.0", "title": "ok", "extra": 1}, None):
+        assert rename(bad).status_code == 400, bad
+    assert rename({"contract_version": "1.0.0", "title": "Theirs"}, scope="scope-2").status_code == 404
+
+
+def test_migration_fills_questions_for_existing_lessons(tmp_path):
+    db_path = tmp_path / "old.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT)")
+    for path in sorted(dbmod.MIGRATIONS_DIR.glob("*.sql")):
+        version = int(path.name.split("_", 1)[0])
+        if version >= 6:
+            break
+        for statement in dbmod._split_statements(path.read_text()):
+            conn.execute(statement)
+        conn.execute("INSERT INTO schema_migrations VALUES (?, 'x')", (version,))
+    conn.execute("INSERT INTO evidence_snapshots VALUES ('s1','a','c','p',?, '{}', 'now')",
+                 (json.dumps({"question": "Why is a stack LIFO?"}),))
+    conn.execute("INSERT INTO jobs (job_id, account_id, course_id, preview_id, snapshot_id, state, created_at, updated_at) "
+                 "VALUES ('j1','a','c','p','s1','completed','now','now')")
+    conn.execute("INSERT INTO videos (video_id, account_id, course_id, job_id, snapshot_id, duration_seconds, video_path, "
+                 "captions_path, source_path, sources_json, created_at) VALUES ('v1','a','c','j1','s1',1,'v','c','s','[]','now')")
+    conn.commit()
+    conn.close()
+    assert dbmod.run_migrations(db_path) == LATEST_SCHEMA
+    assert query_path(db_path, "SELECT question, title FROM videos") == [("Why is a stack LIFO?", None)]
+
+
+def query_path(db_path, sql):
+    conn = sqlite3.connect(db_path)
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def test_lesson_detail_times_each_scene_and_lists_its_cited_pages(config):
+    # CA-710: scenes come from the published source manifest, timed in seconds.
+    def real_shaped(manifest, out):
+        excerpts = json.loads((out / "source-manifest.json").read_text())["sources"]
+        first = excerpts[0]
+        (out / "source-manifest.json").write_text(json.dumps({
+            "schema_version": "1.0.0", "script_revision": "fake-1", "sample_rate": 24000,
+            "sources": {"src_a": {**first, "page": 3}, "src_b": {**first, "page": 1}},
+            "scenes": [
+                {"id": "intro", "citation_ids": ["src_a"], "start_sample": 0, "end_sample": 36000},
+                {"id": "example", "citation_ids": ["src_b", "src_a", "src_missing"], "start_sample": 36000, "end_sample": 60000},
+            ],
+            "artifacts": {"video": "lesson.mp4", "captions": "lesson.vtt"},
+        }))
+
+    app, client, manager, _ = build(config, worker=FakeWorker(mutate=real_shaped))
+    activate(client)
+    seed(client)
+    try:
+        new_job(client)
+        manager.run_one()
+        video_id = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]["video_id"]
+        detail = client.get(f"/v1/videos/{video_id}", headers=hdr()).get_json()
+    finally:
+        manager.shutdown()
+    intro, example = detail["scenes"]
+    assert (intro["id"], intro["start_seconds"], intro["end_seconds"]) == ("intro", 0.0, 1.5)
+    assert (example["start_seconds"], example["end_seconds"]) == (1.5, 2.5)
+    assert [s["page"] for s in intro["sources"]] == [3]
+    assert [s["page"] for s in example["sources"]] == [1, 3]  # sorted, unknown citation ignored
+    assert set(example["sources"][0]) == {"document_id", "page", "origin_link"}
+
+
+def test_lesson_detail_without_timing_still_lists_no_scenes(env):
+    app, client, manager, _ = env
+    new_job(client)
+    manager.run_one()
+    video_id = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]["video_id"]
+    assert client.get(f"/v1/videos/{video_id}", headers=hdr()).get_json()["scenes"] == []

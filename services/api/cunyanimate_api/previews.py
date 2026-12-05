@@ -21,7 +21,7 @@ from .db import connect
 from .errors import ServiceError
 
 CONTRACT_VERSION = "1.0.0"
-MAX_QUESTION_CHARS = 500
+MAX_QUESTION_CHARS = 20_000  # a runaway-paste guard, not a writing limit (CA-701)
 MAX_ID_CHARS = 200
 MAX_QUERY_TERMS = 12
 MAX_TERM_CHARS = 40
@@ -108,15 +108,12 @@ def validate_request(body: object) -> dict:
 
 def retrieve(config: AppConfig, account_id: str, course_id: str, question: str,
              document_id: str | None = None) -> list[dict]:
-    """Ranked, bounded evidence rows for the active revisions in scope.
-
-    Order: bm25 rank, then document_id, page, chunk_index, so repeats are stable.
-    """
+    """Rank matches and include the top match's continuation when space allows."""
     query = build_fts_query(question)
     if query is None:
         return []
     sql = (
-        "SELECT d.document_id, r.source_revision, c.page, c.id, c.text, d.source_link "
+        "SELECT d.document_id, r.source_revision, c.page, c.id, c.text, d.source_link, c.revision_pk, c.chunk_index "
         "FROM chunks_fts f JOIN chunks c ON c.id = f.rowid "
         "JOIN revisions r ON r.id = c.revision_pk "
         "JOIN documents d ON d.id = r.document_pk AND d.active_revision_id = r.id "
@@ -130,7 +127,20 @@ def retrieve(config: AppConfig, account_id: str, course_id: str, question: str,
     args.append(config.preview_max_excerpts)
     conn = _open(config)
     try:
+        # Read matches and their continuation from the same index snapshot.
+        conn.execute("BEGIN")
         rows = conn.execute(sql, args).fetchall()
+        if rows and len(rows) < config.preview_max_excerpts:
+            doc, revision, page, _, _, link, revision_pk, chunk_index = rows[0]
+            following = conn.execute(
+                "SELECT page, id, text, chunk_index FROM chunks "
+                "WHERE revision_pk = ? AND page BETWEEN ? AND ? "
+                "AND (page, chunk_index) > (?, ?) ORDER BY page, chunk_index LIMIT 1",
+                (revision_pk, page, page + 1, page, chunk_index),
+            ).fetchone()
+            if following and all(row[3] != following[1] for row in rows):
+                next_page, next_id, next_text, next_index = following
+                rows.insert(1, (doc, revision, next_page, next_id, next_text, link, revision_pk, next_index))
     finally:
         conn.close()
     return [
@@ -185,7 +195,7 @@ def create_preview(config: AppConfig, account_id: str, request: dict, now: datet
     expires_at = now + timedelta(seconds=config.preview_ttl_seconds)
     refs = [
         {"document_id": h["document_id"], "source_revision": h["source_revision"],
-         "page": h["page"], "chunk_id": h["chunk_id"]}
+         "page": h["page"], "chunk_id": h["chunk_id"], "text_length": len(h["text"])}
         for h in hits
     ]
     conn = _open(config)
@@ -245,6 +255,8 @@ def resolve_preview(config: AppConfig, account_id: str, preview_id: str,
             raise _refresh("expired")
         excerpts, links = [], {}
         for ref in json.loads(evidence_json):
+            if "text_length" not in ref:
+                raise _refresh("from an older version")
             found = conn.execute(
                 "SELECT c.text, d.source_link FROM chunks c "
                 "JOIN revisions r ON r.id = c.revision_pk "
@@ -258,7 +270,7 @@ def resolve_preview(config: AppConfig, account_id: str, preview_id: str,
                 raise _refresh("out of date because the source changed")
             excerpts.append({
                 "document_id": ref["document_id"], "source_revision": ref["source_revision"],
-                "page": ref["page"], "text": clip_excerpt(found[0], config.preview_excerpt_chars),
+                "page": ref["page"], "text": found[0][:ref["text_length"]],
             })
             links[ref["document_id"]] = found[1]
     finally:

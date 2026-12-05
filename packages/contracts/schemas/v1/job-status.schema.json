@@ -34,6 +34,12 @@
       "type": "integer",
       "minimum": 1
     },
+    "progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Overall progress from 0 to 1 (CA-707); omitted for failed and canceled jobs."
+    },
     "updated_at": {
       "type": "string",
       "format": "date-time"

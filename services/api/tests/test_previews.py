@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from cunyanimate_api import AppConfig, create_app, previews
 from cunyanimate_api.errors import ServiceError
 
-from .conftest import TOKEN
+from .conftest import LATEST_SCHEMA, TOKEN
 from .pdf_factory import make_pdf
 from .test_contracts import REGISTRY, SCHEMAS
 from .test_documents import AUTH, activate, meta, post
@@ -93,6 +94,33 @@ def test_excerpt_count_and_length_capped(client, tmp_path):
     body = preview(c, "stack push pop").get_json()
     assert len(body["excerpts"]) == 2
     assert all(len(e["text"]) <= 40 for e in body["excerpts"])
+
+
+@pytest.mark.parametrize("boundary", ["inside_chunk", "between_chunks", "between_pages"])
+def test_preview_keeps_solution_after_match(client, config, boundary):
+    activate(client)
+    start = "To calculate the harmonic mean, first add the reciprocals. "
+    solution = "Finally divide the number of terms by that sum to get 4."
+    padding = "detail " * (100 if boundary == "inside_chunk" else 163)
+    first = start + padding
+    source_pages = [first, solution] if boundary == "between_pages" else [first + solution]
+    seed(client, docs={"lecture": {"revision": "r1", "pages": source_pages}})
+
+    response = preview(client, "harmonic mean", document_id="lecture")
+    assert response.status_code == 200
+    body = response.get_json()
+    excerpts = body["excerpts"]
+    assert excerpts[0]["text"].startswith(start)
+    assert [e["page"] for e in excerpts] == {
+        "inside_chunk": [1], "between_chunks": [1, 1], "between_pages": [1, 2],
+    }[boundary]
+    assert excerpts[-1]["text"].endswith(solution)
+
+    # Changing the limit after review must not change the approved text.
+    resolved = previews.resolve_preview(
+        replace(config, preview_excerpt_chars=40), "acct-1", body["preview_id"],
+    )
+    assert resolved["approved_evidence"]["excerpts"] == excerpts
 
 
 # ---- scope ------------------------------------------------------------------
@@ -242,7 +270,7 @@ def test_empty_or_unsearchable_question_is_a_clear_error(seeded, question):
 def test_bad_request_shapes(seeded):
     for body in (None, [], {"contract_version": "1.0.0", "course_id": "", "question": "stack"},
                  {"contract_version": "1.0.0", "course_id": "c", "question": 5},
-                 {"contract_version": "1.0.0", "course_id": "c", "question": "x" * 501},
+                 {"contract_version": "1.0.0", "course_id": "c", "question": "x" * 20_001},
                  {"contract_version": "2.0.0", "course_id": "c", "question": "stack"},
                  {"contract_version": "1.0.0", "course_id": "c", "question": "stack", "document_id": 7}):
         r = seeded.post("/v1/previews", headers={**AUTH, "X-Account-Scope": "scope-1"}, json=body)
@@ -302,6 +330,14 @@ def test_requires_token_and_scope(seeded):
 
 def test_migration_0003_creates_previews(config, app):
     conn = sqlite3.connect(config.db_path)
-    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 4
+    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == LATEST_SCHEMA
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='previews'").fetchone()
     conn.close()
+
+
+def test_long_questions_are_accepted(seeded):
+    # CA-701: students paste whole problem statements; only a runaway-paste bound remains.
+    question = ("Explain how push and pop change the top of a stack when we trace this sequence carefully. " * 50)[:4500]
+    r = preview(seeded, question=question)
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["question"] == question.strip()

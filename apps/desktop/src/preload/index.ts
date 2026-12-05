@@ -21,6 +21,14 @@ const desktop: DesktopApi = {
   syncMaterial: (...args) => ipcRenderer.invoke(materialLibraryChannels.syncMaterial, ...args),
   listLessons: (...args) => ipcRenderer.invoke(lessonLibraryChannels.listLessons, ...args),
   deleteLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.deleteLesson, ...args),
+  renameLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.renameLesson, ...args),
+  getLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.getLesson, ...args),
+  openLessonSource: (...args) => ipcRenderer.invoke(lessonLibraryChannels.openLessonSource, ...args),
+  readLecturePdf: (...args) => ipcRenderer.invoke(lessonLibraryChannels.readLecturePdf, ...args),
+  getStudy: (...args) => ipcRenderer.invoke(lessonLibraryChannels.getStudy, ...args),
+  writeStudy: (...args) => ipcRenderer.invoke(lessonLibraryChannels.writeStudy, ...args),
+  copyText: (...args) => ipcRenderer.invoke(lessonLibraryChannels.copyText, ...args),
+  readNotesPdf: (...args) => ipcRenderer.invoke(lessonLibraryChannels.readNotesPdf, ...args),
 };
 
 contextBridge.exposeInMainWorld('desktop', desktop);
