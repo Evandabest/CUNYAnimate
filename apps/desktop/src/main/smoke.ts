@@ -104,6 +104,10 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
       assert.equal(unsupported, true);
       await tab();
       assert.equal(await run('document.activeElement.id'), 'course-tab-ask');
+      assert.deepEqual(await run(`(() => {
+        const tabs = getComputedStyle(document.activeElement.parentElement);
+        return [tabs.overflowX, tabs.overflowY];
+      })()`), ['visible', 'visible']);
       // Arrow keys move between the course's tabs; the download controls live under Materials.
       await key('ArrowRight', 'ArrowRight', 39);
       await key('ArrowRight', 'ArrowRight', 39);
