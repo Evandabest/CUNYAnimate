@@ -242,7 +242,7 @@ def test_empty_or_unsearchable_question_is_a_clear_error(seeded, question):
 def test_bad_request_shapes(seeded):
     for body in (None, [], {"contract_version": "1.0.0", "course_id": "", "question": "stack"},
                  {"contract_version": "1.0.0", "course_id": "c", "question": 5},
-                 {"contract_version": "1.0.0", "course_id": "c", "question": "x" * 501},
+                 {"contract_version": "1.0.0", "course_id": "c", "question": "x" * 20_001},
                  {"contract_version": "2.0.0", "course_id": "c", "question": "stack"},
                  {"contract_version": "1.0.0", "course_id": "c", "question": "stack", "document_id": 7}):
         r = seeded.post("/v1/previews", headers={**AUTH, "X-Account-Scope": "scope-1"}, json=body)
@@ -305,3 +305,11 @@ def test_migration_0003_creates_previews(config, app):
     assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 4
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='previews'").fetchone()
     conn.close()
+
+
+def test_long_questions_are_accepted(seeded):
+    # CA-701: students paste whole problem statements; only a runaway-paste bound remains.
+    question = ("Explain how push and pop change the top of a stack when we trace this sequence carefully. " * 50)[:4500]
+    r = preview(seeded, question=question)
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["question"] == question.strip()

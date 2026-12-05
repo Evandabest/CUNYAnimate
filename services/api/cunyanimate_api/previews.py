@@ -21,7 +21,7 @@ from .db import connect
 from .errors import ServiceError
 
 CONTRACT_VERSION = "1.0.0"
-MAX_QUESTION_CHARS = 500
+MAX_QUESTION_CHARS = 20_000  # a runaway-paste guard, not a writing limit (CA-701)
 MAX_ID_CHARS = 200
 MAX_QUERY_TERMS = 12
 MAX_TERM_CHARS = 40

@@ -389,9 +389,8 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady }: WorkspacePr
         )}
         <label htmlFor="question">Your question</label>
         <textarea id="question" ref={textarea} rows={4} value={question}
-          readOnly={sending} aria-invalid={!!validation} aria-describedby={validation ? 'question-limit question-error' : 'question-limit'}
+          readOnly={sending} aria-invalid={!!validation} aria-describedby={validation ? 'question-error' : undefined}
           onChange={(event) => { setQuestion(event.target.value); setValidation(''); clearFeedback(); }} />
-        <p id="question-limit" className="hint">Use up to {QUESTION_MAX_LENGTH} characters.</p>
         {validation && <p id="question-error" role="alert">{validation}</p>}
         {hasPdf && needsIndex && (
           <p className="hint" role="status">Download lectures above to search the entire course, or choose one lecture.</p>

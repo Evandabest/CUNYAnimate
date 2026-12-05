@@ -53,7 +53,8 @@ export interface CourseWorkspaceAdapter {
   submitQuestion(question: CourseQuestion): Promise<WorkspaceResult<CourseQuestion>>;
 }
 
-export const QUESTION_MAX_LENGTH = 500;
+// A safety bound against runaway pastes, not a writing limit (CA-701).
+export const QUESTION_MAX_LENGTH = 20_000;
 export const FIXTURE_RENDERER_ARGUMENT = '--cunyanimate-fixture-renderer';
 
 export interface SourceExcerpt {
