@@ -134,6 +134,38 @@ export interface LessonScene {
   sources: { documentId: string; page: number; hasLink: boolean }[];
 }
 
+/** CA-712: study material written from a lesson's own sources; every item cites a page. */
+export interface Cited { documentId: string; page: number }
+export interface StudyNotes {
+  title: string;
+  summary: string;
+  keyPoints: (Cited & { text: string })[];
+  workedExample: Cited & { problem: string; steps: string[]; answer: string };
+}
+export interface QuizQuestion extends Cited {
+  prompt: string;
+  choices: string[];
+  answerIndex: number;
+  explanation: string;
+}
+export type StudyKind = 'notes' | 'quiz';
+export type LessonStudy =
+  | { kind: 'notes'; createdAt: string; content: StudyNotes }
+  | { kind: 'quiz'; createdAt: string; content: { questions: QuizQuestion[] } };
+
+/** Notes as Markdown that pastes cleanly into Google Docs or Word. */
+export function notesMarkdown(notes: StudyNotes, sourceName: (documentId: string) => string) {
+  const cite = (item: Cited) => `(${sourceName(item.documentId)}, p. ${item.page})`;
+  const example = notes.workedExample;
+  return [
+    `# ${notes.title}`, '', notes.summary, '', '## Key points', '',
+    ...notes.keyPoints.map(point => `- ${point.text} ${cite(point)}`), '',
+    '## Worked example', '', `**Problem:** ${example.problem} ${cite(example)}`, '',
+    ...example.steps.map((step, index) => `${index + 1}. ${step}`), '',
+    `**Answer:** ${example.answer}`, '',
+  ].join('\n');
+}
+
 export interface LessonDetail extends LessonVideo {
   scenes: LessonScene[];
 }
@@ -146,7 +178,15 @@ export interface LessonLibraryAdapter {
   openLessonSource(videoId: string, documentId: string): Promise<WorkspaceResult<null>>;
   /** CA-711: a lecture PDF's bytes for the in-app viewer (the window shows them from a blob URL). */
   readLecturePdf(courseId: string, documentId: string): Promise<WorkspaceResult<Uint8Array>>;
+  /** CA-712: the stored notes or quiz, or null when none has been written. */
+  getStudy(videoId: string, kind: StudyKind): Promise<WorkspaceResult<LessonStudy | null>>;
+  /** Writes (or rewrites) notes or a quiz from the lesson's sources; takes tens of seconds. */
+  writeStudy(videoId: string, kind: StudyKind): Promise<WorkspaceResult<LessonStudy>>;
+  /** Puts plain text (copied notes) on the system clipboard. */
+  copyText(text: string): Promise<WorkspaceResult<null>>;
 }
+
+export const COPY_TEXT_MAX_LENGTH = 200_000;
 
 export const lessonLibraryChannels = {
   listLessons: 'workspace:list-lessons',
@@ -155,6 +195,9 @@ export const lessonLibraryChannels = {
   getLesson: 'workspace:get-lesson',
   openLessonSource: 'workspace:open-lesson-source',
   readLecturePdf: 'workspace:read-lecture-pdf',
+  getStudy: 'workspace:get-study',
+  writeStudy: 'workspace:write-study',
+  copyText: 'workspace:copy-text',
 } satisfies Record<keyof LessonLibraryAdapter, string>;
 
 /** App-origin URL the window plays a lesson from; main proxies it to the local service. */

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, net, protocol, session, shell } from 'electron';
 import { createDesktopBrightspaceClient } from '@cunyanimate/brightspace/electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -168,6 +168,7 @@ void app.whenReady().then(async () => {
     origin: client?.origin, openExternal: (url) => shell.openExternal(url),
     readPdf: pdfs ? (courseId, documentId) => pdfs!.bytes(courseId, documentId) : undefined,
   });
+  lessons.copyText = async (text) => { clipboard.writeText(text); return { ok: true as const, value: null }; };
   registerWorkspaceHandlers(workspace, review, createLessonJobs(liveWorkspace?.sources, service), library, lessons, (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;

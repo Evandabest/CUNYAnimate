@@ -1,6 +1,6 @@
 import { LocalIngestionError, type ActiveAccount, type createLocalIngestionClient } from './document-sync.mts';
 import type { createSourceSession } from './source-session.mts';
-import { workspaceFailure, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonVideo } from '../shared/desktop.ts';
+import { workspaceFailure, type Cited, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonStudy, type LessonVideo, type StudyKind } from '../shared/desktop.ts';
 
 type LocalApi = ReturnType<typeof createLocalIngestionClient>;
 type Sources = Pick<ReturnType<typeof createSourceSession>, 'runScoped'>;
@@ -44,6 +44,59 @@ function readScenes(value: unknown): { scenes: LessonScene[]; links: Link[] } {
   });
   return { scenes, links };
 }
+
+function text(value: unknown) {
+  if (typeof value !== 'string' || !value.trim()) throw new LocalIngestionError('invalid_video_response');
+  return value;
+}
+
+function cited(value: Record<string, unknown>): Cited {
+  if (typeof value?.document_id !== 'string' || !ID.test(value.document_id) || !Number.isSafeInteger(value.page)) {
+    throw new LocalIngestionError('invalid_video_response');
+  }
+  return { documentId: value.document_id, page: value.page as number };
+}
+
+function list(value: unknown) {
+  if (!Array.isArray(value) || value.length === 0) throw new LocalIngestionError('invalid_video_response');
+  return value as Record<string, unknown>[];
+}
+
+/** CA-712: maps a stored notes or quiz body, checking every field the window shows. */
+export function readStudy(kind: StudyKind, value: unknown): LessonStudy {
+  const body = value as Record<string, unknown>;
+  const content = body?.content as Record<string, unknown>;
+  if (body?.kind !== kind || typeof body.created_at !== 'string' || typeof content !== 'object' || !content) {
+    throw new LocalIngestionError('invalid_video_response');
+  }
+  if (kind === 'notes') {
+    const example = content.worked_example as Record<string, unknown>;
+    return { kind, createdAt: body.created_at, content: {
+      title: text(content.title), summary: text(content.summary),
+      keyPoints: list(content.key_points).map(point => ({ text: text(point.text), ...cited(point) })),
+      workedExample: { problem: text(example?.problem), steps: list(example?.steps).map(text), answer: text(example?.answer), ...cited(example) },
+    } };
+  }
+  return { kind, createdAt: body.created_at, content: { questions: list(content.questions).map(question => {
+    const choices = list(question.choices).map(text);
+    const answer = question.answer_index;
+    if (!Number.isSafeInteger(answer) || (answer as number) < 0 || (answer as number) >= choices.length) {
+      throw new LocalIngestionError('invalid_video_response');
+    }
+    return { prompt: text(question.prompt), choices, answerIndex: answer as number, explanation: text(question.explanation), ...cited(question) };
+  }) } };
+}
+
+const STUDY_MESSAGES: Record<string, string> = {
+  study_unavailable: 'Notes and quizzes need the OpenAI settings in the local service.',
+  study_in_progress: 'Already writing this. It will appear in a moment.',
+  study_timeout: 'Writing took too long. Try again.',
+  study_throttled: 'The writing service is busy. Try again in a minute.',
+  study_credentials: 'The writing service is not set up. Check the OpenAI settings.',
+  study_invalid: 'The result did not match the lesson\'s sources. Try again.',
+  study_refused: 'The writing service declined this lesson.',
+  study_failed: 'Could not write this. Try again.',
+};
 
 export function readLessons(value: unknown): LessonVideo[] {
   const body = value as { contract_version?: unknown; videos?: unknown } | null;
@@ -115,6 +168,29 @@ export function createLessonLibrary(sources?: Sources, service?: LocalApi, optio
         return failure(error);
       }
     },
+    async getStudy(videoId, kind) {
+      if (!sources || !service) return workspaceFailure('preview_unavailable', 'The local service is not available.');
+      try {
+        const result = await sources.runScoped((account: ActiveAccount, signal: AbortSignal) => service.getStudy(account, videoId, kind, signal));
+        return { ok: true as const, value: readStudy(kind, result.value) };
+      } catch (error) {
+        if (error instanceof LocalIngestionError && error.code === 'study_not_written') return { ok: true as const, value: null };
+        return failure(error);
+      }
+    },
+    async writeStudy(videoId, kind) {
+      if (!sources || !service) return workspaceFailure('preview_unavailable', 'The local service is not available.');
+      try {
+        const result = await sources.runScoped((account: ActiveAccount, signal: AbortSignal) => service.writeStudy(account, videoId, kind, signal));
+        return { ok: true as const, value: readStudy(kind, result.value) };
+      } catch (error) {
+        if (error instanceof LocalIngestionError && STUDY_MESSAGES[error.code]) return workspaceFailure(error.code, STUDY_MESSAGES[error.code]);
+        return failure(error);
+      }
+    },
+    async copyText() {
+      return workspaceFailure('copy_unavailable', 'Could not copy. Select the notes and copy them instead.');
+    },
     async readLecturePdf(courseId, documentId) {
       if (!options.readPdf) return workspaceFailure('pdf_unavailable', 'Sign in to Brightspace to open lecture PDFs.');
       try {
@@ -159,6 +235,9 @@ export function createFixtureLessonLibrary(): ReturnType<typeof createLessonLibr
     async getLesson() { return workspaceFailure('video_not_found', 'That lesson is no longer in your library.'); },
     async openLessonSource() { return workspaceFailure('source_link_unavailable', 'This source has no Brightspace link.'); },
     async readLecturePdf() { return workspaceFailure('pdf_unavailable', 'Sign in to Brightspace to open lecture PDFs.'); },
+    async getStudy() { return { ok: true as const, value: null }; },
+    async copyText() { return { ok: true as const, value: null }; },
+    async writeStudy() { return workspaceFailure('study_unavailable', STUDY_MESSAGES.study_unavailable); },
     async media() { return new Response(null, { status: 404 }); },
   };
 }

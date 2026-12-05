@@ -249,6 +249,13 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
     retryJob(account: ActiveAccount, jobId: string, signal: AbortSignal) {
       return post(`/v1/jobs/${encodeURIComponent(jobId)}/retry`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
     },
+    getStudy(account: ActiveAccount, videoId: string, kind: 'notes' | 'quiz', signal: AbortSignal) {
+      return request('GET', `/v1/videos/${encodeURIComponent(videoId)}/study/${kind}`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    writeStudy(account: ActiveAccount, videoId: string, kind: 'notes' | 'quiz', signal: AbortSignal) {
+      return request('POST', `/v1/videos/${encodeURIComponent(videoId)}/study`, JSON.stringify({ contract_version: contractVersion, kind }),
+        { 'X-Account-Scope': account.scopeToken, 'Content-Type': 'application/json' }, signal, 180_000);
+    },
     getVideo(account: ActiveAccount, videoId: string, signal: AbortSignal) {
       return request('GET', `/v1/videos/${encodeURIComponent(videoId)}`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
     },

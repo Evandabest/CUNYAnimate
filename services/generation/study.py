@@ -1,0 +1,191 @@
+"""CA-712: study notes and a quiz for one lesson, from that lesson's approved excerpts only.
+
+Only the student's question and the approved excerpt text go to OpenAI. Every key point, the
+worked example and every quiz question must cite one of those excerpts; anything else is
+rejected. Errors leave as fixed codes, never provider text.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+from typing import Callable
+
+from .ca204.openai_planner import OpenAIResponsesClient
+from .ca204.planner import prepare_evidence
+from .ca204.storyboard import canonical_json
+from .runtime import ProviderFailure
+
+KINDS = ("notes", "quiz")
+QUIZ_QUESTIONS = 5
+CHOICES = 4
+MAX_TEXT = 600
+
+
+class StudyFailure(Exception):
+    """code is one of: study_invalid, study_timeout, study_credentials, study_throttled, study_refused, study_failed."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def _strings() -> dict:
+    return {"type": "array", "items": {"type": "string"}}
+
+
+def _object(properties: dict) -> dict:
+    return {"type": "object", "additionalProperties": False, "properties": properties, "required": list(properties)}
+
+
+NOTES_SCHEMA = _object({
+    "title": {"type": "string"},
+    "summary": {"type": "string"},
+    "key_points": {"type": "array", "items": _object({"text": {"type": "string"}, "source_id": {"type": "string"}})},
+    "worked_example": _object({
+        "problem": {"type": "string"}, "steps": _strings(), "answer": {"type": "string"}, "source_id": {"type": "string"},
+    }),
+})
+
+QUIZ_SCHEMA = _object({
+    "questions": {"type": "array", "items": _object({
+        "prompt": {"type": "string"},
+        "choices": _strings(),
+        "answer_index": {"type": "integer"},
+        "explanation": {"type": "string"},
+        "source_id": {"type": "string"},
+    })},
+})
+
+_SHARED = (
+    "You write study material for a university student from excerpts of their own course materials. "
+    "Use only facts stated in the excerpts; never add outside facts. Every item cites the source_id of "
+    "the excerpt that supports it. Use the same names and notation as the excerpts, consistently. "
+    "Write plain text (no Markdown); use Unicode for math such as ×, ≤, →, subscripts like q₀.")
+
+INSTRUCTIONS = {
+    "notes": _SHARED + (
+        " Write study notes that answer the student's question: a short title, a two or three sentence "
+        "summary, 3 to 8 key points (one idea each, at most two sentences), and one worked example taken "
+        "from the excerpts with numbered steps and its answer. Check every step of the example."),
+    "quiz": _SHARED + (
+        f" Write exactly {QUIZ_QUESTIONS} multiple-choice questions that check understanding of the "
+        f"student's question. Each has exactly {CHOICES} distinct choices, exactly one correct answer "
+        "(answer_index counts from 0), plausible wrong choices, and a one or two sentence explanation of "
+        "why the answer is right. Vary which position holds the correct answer. Solve each question "
+        "yourself before writing it."),
+}
+
+
+def _output_text(response: object) -> str:
+    if not isinstance(response, dict):
+        raise StudyFailure("study_invalid")
+    if response.get("status") == "incomplete":
+        raise StudyFailure("study_invalid")
+    if response.get("status") != "completed" or not isinstance(response.get("output"), list):
+        raise StudyFailure("study_failed")
+    texts = []
+    for item in response["output"]:
+        if not isinstance(item, dict) or item.get("type") == "reasoning":
+            continue
+        for part in item.get("content") or []:
+            if isinstance(part, dict) and part.get("type") == "refusal":
+                raise StudyFailure("study_refused")
+            if isinstance(part, dict) and part.get("type") == "output_text" and isinstance(part.get("text"), str):
+                texts.append(part["text"])
+    if len(texts) != 1:
+        raise StudyFailure("study_invalid")
+    return texts[0]
+
+
+def _text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT:
+        raise StudyFailure("study_invalid")
+    return " ".join(value.split())
+
+
+def _cite(value: object, sources: dict[str, dict]) -> dict:
+    source = sources.get(value) if isinstance(value, str) else None
+    if source is None:
+        raise StudyFailure("study_invalid")
+    return {"document_id": source["document_id"], "page": source["page"]}
+
+
+def validate(kind: str, body: object, sources: dict[str, dict]) -> dict:
+    """The stored form: citations resolved to document and page, text trimmed."""
+    if not isinstance(body, dict):
+        raise StudyFailure("study_invalid")
+    try:
+        if kind == "notes":
+            points = body["key_points"]
+            example = body["worked_example"]
+            if not isinstance(points, list) or not 1 <= len(points) <= 10 or not isinstance(example["steps"], list) \
+                    or not 1 <= len(example["steps"]) <= 12:
+                raise StudyFailure("study_invalid")
+            return {
+                "title": _text(body["title"]),
+                "summary": _text(body["summary"]),
+                "key_points": [{"text": _text(p["text"]), **_cite(p["source_id"], sources)} for p in points],
+                "worked_example": {
+                    "problem": _text(example["problem"]),
+                    "steps": [_text(step) for step in example["steps"]],
+                    "answer": _text(example["answer"]),
+                    **_cite(example["source_id"], sources),
+                },
+            }
+        questions = body["questions"]
+        if not isinstance(questions, list) or len(questions) != QUIZ_QUESTIONS:
+            raise StudyFailure("study_invalid")
+        out = []
+        for q in questions:
+            choices = [_text(choice) for choice in q["choices"]]
+            answer = q["answer_index"]
+            if len(choices) != CHOICES or len(set(choices)) != CHOICES or not isinstance(answer, int) \
+                    or isinstance(answer, bool) or not 0 <= answer < CHOICES:
+                raise StudyFailure("study_invalid")
+            out.append({"prompt": _text(q["prompt"]), "choices": choices, "answer_index": answer,
+                        "explanation": _text(q["explanation"]), **_cite(q["source_id"], sources)})
+        return {"questions": out}
+    except (KeyError, TypeError):
+        raise StudyFailure("study_invalid") from None
+
+
+@dataclass
+class StudyWriter:
+    model: str
+    responses: Callable[[dict], object]
+    max_output_tokens: int = 8000
+
+    @classmethod
+    def from_env(cls, env) -> "StudyWriter | None":
+        key, model = env.get("OPENAI_API_KEY", ""), env.get("OPENAI_MODEL", "")
+        return cls(model, OpenAIResponsesClient(key, timeout_seconds=120.0)) if key and model else None
+
+    def write(self, kind: str, approved_evidence: dict) -> dict:
+        if kind not in KINDS:
+            raise StudyFailure("study_invalid")
+        prepared = prepare_evidence(approved_evidence, approved_evidence.get("question", ""))
+        if not isinstance(prepared, tuple):
+            raise StudyFailure("study_invalid")
+        excerpts, sources = prepared
+        payload = {
+            "model": self.model,
+            "instructions": INSTRUCTIONS[kind],
+            "input": canonical_json({"question": approved_evidence["question"], "excerpts": excerpts}).decode("ascii"),
+            "store": False,
+            "max_output_tokens": self.max_output_tokens,
+            "text": {"format": {"type": "json_schema", "name": f"lesson_{kind}_v1", "strict": True,
+                                "schema": NOTES_SCHEMA if kind == "notes" else QUIZ_SCHEMA}},
+        }
+        try:
+            response = self.responses(payload)
+        except TimeoutError:
+            raise StudyFailure("study_timeout") from None
+        except ProviderFailure as error:
+            raise StudyFailure({"timeout": "study_timeout", "credentials": "study_credentials",
+                                "throttled": "study_throttled"}.get(str(error), "study_failed")) from None
+        try:
+            body = json.loads(_output_text(response))
+        except (ValueError, RecursionError):
+            raise StudyFailure("study_invalid") from None
+        return validate(kind, body, sources)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { StudyPanel } from './study-panel';
 import { LESSON_TITLE_MAX_LENGTH, lessonMediaUrl, type CourseWorkspaceAdapter, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonVideo } from '../shared/desktop';
 
 export function formatDuration(seconds: number) {
@@ -11,7 +12,7 @@ function formatDate(iso: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource' | 'readLecturePdf'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
+export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource' | 'readLecturePdf' | 'getStudy' | 'writeStudy' | 'copyText'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
 
 /** CA-711: a lecture PDF in Chromium's viewer, opened at the cited page. */
 export function PdfPane({ courseId, documentId, page, title, read, onClose, onOpenBrightspace }: {
@@ -143,6 +144,10 @@ export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
           </ol>
           {feedback && <p role="alert">{feedback}</p>}
         </aside>
+      )}
+      {desktop && (
+        <StudyPanel videoId={lesson.videoId} desktop={desktop} sourceName={sourceName}
+          openPage={source => setPdf({ ...source, hasLink: !!detail?.scenes.some(scene => scene.sources.some(s => s.documentId === source.documentId && s.hasLink)) })} />
       )}
       {pdf && (
         <PdfPane courseId={lesson.courseId} documentId={pdf.documentId} page={pdf.page} title={sourceName(pdf.documentId)}

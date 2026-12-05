@@ -19,6 +19,7 @@ from . import previews
 from .ingest import ingest_pdf, list_indexed, tmp_dir, validate_metadata
 from .scope import ScopeStore
 from .source_cache import remove_sources
+from .study import StudyMaterials
 
 CONTRACT_VERSION = "1.0.0"
 
@@ -50,7 +51,7 @@ def _token_ok(expected: str) -> bool:
     return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
 
 
-def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -> Flask:
+def create_app(config: AppConfig, *, worker=None, study_writer=None, start_workers: bool = False) -> Flask:
     app = Flask(__name__)
     app.config["CUNY_CONFIG"] = config
     config.app_data_dir.mkdir(parents=True, exist_ok=True)
@@ -299,6 +300,19 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
     @require_token
     def rename_video(video_id: str):
         return jsonify(manager.library.rename(scoped_account(), video_id, request.get_json(silent=True)))
+
+    study = StudyMaterials(config, study_writer)
+
+    @app.get("/v1/videos/<video_id>/study/<kind>")
+    @require_token
+    def get_study(video_id: str, kind: str):
+        return jsonify(study.get(scoped_account(), video_id, kind))
+
+    @app.post("/v1/videos/<video_id>/study")
+    @require_token
+    def write_study(video_id: str):
+        # CA-712: synchronous; the app shows progress while OpenAI writes (tens of seconds).
+        return jsonify(study.write(scoped_account(), video_id, request.get_json(silent=True)))
 
     @app.delete("/v1/videos/<video_id>")
     @require_token

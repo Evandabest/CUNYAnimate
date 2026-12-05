@@ -1,5 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { LESSON_TITLE_MAX_LENGTH, QUESTION_MAX_LENGTH, lessonJobChannels, lessonLibraryChannels, materialLibraryChannels, sourceReviewChannels, workspaceChannels, workspaceFailure, type ConnectionState, type CourseQuestion, type CourseWorkspaceAdapter, type LessonJobsAdapter, type LessonLibraryAdapter, type MaterialLibraryAdapter, type SourceReviewAdapter } from '../shared/desktop';
+import { COPY_TEXT_MAX_LENGTH, LESSON_TITLE_MAX_LENGTH, QUESTION_MAX_LENGTH, lessonJobChannels, lessonLibraryChannels, materialLibraryChannels, sourceReviewChannels, workspaceChannels, workspaceFailure, type ConnectionState, type CourseQuestion, type CourseWorkspaceAdapter, type LessonJobsAdapter, type LessonLibraryAdapter, type MaterialLibraryAdapter, type SourceReviewAdapter } from '../shared/desktop';
 
 function isId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -15,6 +15,14 @@ function idArgs(args: unknown[]): args is [string] {
 
 function sourceArgs(args: unknown[]): args is [string, string] {
   return args.length === 2 && isId(args[0]) && isId(args[1]);
+}
+
+function studyArgs(args: unknown[]): args is [string, 'notes' | 'quiz'] {
+  return args.length === 2 && isId(args[0]) && (args[1] === 'notes' || args[1] === 'quiz');
+}
+
+function textArgs(args: unknown[]): args is [string] {
+  return args.length === 1 && typeof args[0] === 'string' && args[0].length <= COPY_TEXT_MAX_LENGTH;
 }
 
 function renameArgs(args: unknown[]): args is [string, string] {
@@ -70,4 +78,7 @@ export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, rev
   handle(lessonLibraryChannels.getLesson, idArgs, lessons.getLesson);
   handle(lessonLibraryChannels.openLessonSource, sourceArgs, lessons.openLessonSource);
   handle(lessonLibraryChannels.readLecturePdf, sourceArgs, lessons.readLecturePdf);
+  handle(lessonLibraryChannels.getStudy, studyArgs, lessons.getStudy);
+  handle(lessonLibraryChannels.writeStudy, studyArgs, lessons.writeStudy);
+  handle(lessonLibraryChannels.copyText, textArgs, (text: string) => lessons.copyText(text));
 }
