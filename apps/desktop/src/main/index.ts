@@ -135,7 +135,7 @@ void app.whenReady().then(async () => {
     process.env.CUNYANIMATE_LOCAL_ORIGIN ?? `http://127.0.0.1:${process.env.CUNYANIMATE_PORT ?? '8750'}`, token,
   ) : undefined;
   const liveWorkspace = client ? createBrightspaceWorkspace(client, service) : undefined;
-  pdfs = client && !browsingFixture ? createPdfLibrary(client, join(app.getPath('userData'), 'pdf-cache')) : undefined;
+  pdfs = client && (!browsingFixture || jobSmoke) ? createPdfLibrary(client, join(app.getPath('userData'), 'pdf-cache')) : undefined;
   if (liveWorkspace && pdfs) {
     // Cached lecture PDFs go with the session and with the cached materials.
     const { disconnect, clearCachedMaterials } = liveWorkspace;

@@ -19,12 +19,13 @@ function status(job: LessonJob) {
   }
 }
 
-export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources, onCompleted }: {
+export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources, onCompleted, onRegenerate }: {
   initialJob: LessonJob;
   desktop: LessonJobsAdapter & Partial<LessonLibraryAdapter & Pick<CourseWorkspaceAdapter, 'listDocuments'>>;
   reconnect: () => void;
   refreshSources: () => void;
   onCompleted?: () => void;
+  onRegenerate?: (lesson: LessonVideo) => void;
 }) {
   const [job, setJob] = useState(initialJob);
   const [busy, setBusy] = useState(false);
@@ -105,7 +106,7 @@ export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources,
           <span aria-hidden="true">{Math.round((job.progress ?? 0) * 100)}%</span>
         </div>
       )}
-      {lesson && <LessonPlayer lesson={lesson} label="Your new lesson"
+      {lesson && <LessonPlayer key={lesson.videoId} lesson={lesson} label="Your new lesson" onRegenerate={onRegenerate}
         desktop={desktop.getLesson && desktop.openLessonSource && desktop.readLecturePdf && desktop.getStudy && desktop.writeStudy && desktop.copyText && desktop.readNotesPdf && desktop.listDocuments ? desktop as PlayerApi : undefined} />}
       {job.error && <p role="alert">{job.error.message}</p>}
       {feedback && <p role="alert">{feedback}</p>}

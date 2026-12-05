@@ -136,6 +136,20 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Lesson generation canceled');
     await click('button', 'Retry lesson');
     await visible('[aria-labelledby="lesson-job-heading"] [role=status]', 'Lesson completed · Attempt 2');
+    const player = '#lesson-job-heading ~ .lesson-view';
+    const sources = `${player} .lesson-sources`;
+    await visible(sources, 'Open page');
+    const sourcesHeight = await run(`document.querySelector(${JSON.stringify(sources)}).getBoundingClientRect().height`);
+    await click(`${player} .prompt-button`);
+    await visible('#lesson-job-heading ~ .lesson-view .lesson-prompt:not([hidden])', 'What is replacementphrase?');
+    assert.equal(await run(`document.querySelector(${JSON.stringify(sources)}).getBoundingClientRect().height`), sourcesHeight);
+    await click(`${sources} button`, 'Open page');
+    await until(() => run(`!!document.querySelector('${player} .pdf-pane iframe')`), 'lecture PDF viewer');
+    assert.equal(await run(`document.querySelector('${player} .pdf-pane').nextElementSibling.classList.contains('study')`), true);
+    await click(`${player} .pdf-pane button`, 'Close PDF');
+    await click('#lesson-job-heading ~ .lesson-view .lesson-actions button', 'Regenerate');
+    await until(() => run(`document.activeElement === document.querySelector('#question') &&
+      document.querySelector('#question').value === 'What is replacementphrase?'`), 'focused regeneration draft');
     await click('button', 'Disconnect');
     await visible('#connect-heading', 'Connect to browse courses');
     assert.equal(await run(`document.querySelector('#lesson-job-heading')`), null);

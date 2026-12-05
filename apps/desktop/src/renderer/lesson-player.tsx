@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { PdfFrame } from './pdf-frame';
 import { StudyPanel } from './study-panel';
 import { LESSON_TITLE_MAX_LENGTH, lessonMediaUrl, type CourseWorkspaceAdapter, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonVideo } from '../shared/desktop';
@@ -21,13 +21,14 @@ export function PdfPane({ courseId, documentId, page, title, read, onClose, onOp
   read: PlayerApi['readLecturePdf'];
   onClose: () => void; onOpenBrightspace?: () => void;
 }) {
+  const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, [documentId, page]);
   const load = useCallback(() => read(courseId, documentId), [read, courseId, documentId]);
   return (
-    <section className="pdf-pane" aria-labelledby="pdf-heading">
+    <section className="pdf-pane" aria-labelledby={headingId}>
       <div className="pdf-pane-bar">
-        <h3 id="pdf-heading" ref={heading} tabIndex={-1}>{title} · Page {page}</h3>
+        <h3 id={headingId} ref={heading} tabIndex={-1}>{title} · Page {page}</h3>
         {onOpenBrightspace && <button type="button" className="secondary" onClick={onOpenBrightspace}>Open in Brightspace</button>}
         <button type="button" className="secondary" onClick={onClose}>Close PDF</button>
       </div>
@@ -44,10 +45,13 @@ export function sceneAt(scenes: LessonScene[], t: number) {
 }
 
 /** Plays one lesson from the app origin; main streams it from the local service with captions. */
-export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
+export function LessonPlayer({ lesson, label, desktop, refreshKey = 0, onRegenerate }: {
   lesson: LessonVideo; label: string; desktop?: PlayerApi; refreshKey?: number;
+  onRegenerate?: (lesson: LessonVideo) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  const promptId = useId();
+  const [promptOpen, setPromptOpen] = useState(false);
   const [detail, setDetail] = useState<LessonDetail>();
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
   const [current, setCurrent] = useState(-1);
@@ -86,21 +90,31 @@ export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
 
   return (
     <div className="lesson-view">
-      <figure className="lesson-player">
-        <video ref={video} key={lesson.videoId} controls preload="metadata" aria-label={label}
-          src={lessonMediaUrl(lesson.videoId, 'video')} onTimeUpdate={sync} onSeeked={sync}>
-          <track kind="captions" srcLang="en" label="English" default src={lessonMediaUrl(lesson.videoId, 'captions')} />
-        </video>
-        <figcaption className="hint">
-          {formatDuration(lesson.durationSeconds)} · {lesson.sourcePages} source {lesson.sourcePages === 1 ? 'page' : 'pages'} · Captions on
-        </figcaption>
+      <div className="lesson-player">
+        <figure>
+          <video ref={video} key={lesson.videoId} controls preload="metadata" aria-label={label}
+            src={lessonMediaUrl(lesson.videoId, 'video')} onTimeUpdate={sync} onSeeked={sync}>
+            <track kind="captions" srcLang="en" label="English" default src={lessonMediaUrl(lesson.videoId, 'captions')} />
+          </video>
+          <figcaption className="hint">
+            {formatDuration(lesson.durationSeconds)} · {lesson.sourcePages} source {lesson.sourcePages === 1 ? 'page' : 'pages'} · Captions on
+          </figcaption>
+        </figure>
         {lesson.question && (
-          <details className="lesson-prompt">
-            <summary>Prompt</summary>
-            <p>{lesson.question}</p>
-          </details>
+          <div className="lesson-actions">
+            <button type="button" className="secondary prompt-button" aria-controls={promptId}
+              aria-expanded={promptOpen} onClick={() => setPromptOpen(open => !open)}>
+              <span className="chevron" aria-hidden="true" />
+              Prompt
+            </button>
+            {onRegenerate && (
+              <button type="button" className="secondary" aria-label={`Regenerate ${lesson.title}`}
+                onClick={() => onRegenerate(lesson)}>Regenerate</button>
+            )}
+          </div>
         )}
-      </figure>
+      </div>
+      {lesson.question && <p id={promptId} className="lesson-prompt" hidden={!promptOpen}>{lesson.question}</p>}
       {scenes.length > 0 && (
         <aside className="lesson-sources" aria-label="Sources for this lesson">
           <h3>Sources</h3>
@@ -132,15 +146,15 @@ export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
           {feedback && <p role="alert">{feedback}</p>}
         </aside>
       )}
-      {desktop && (
-        <StudyPanel videoId={lesson.videoId} desktop={desktop} sourceName={sourceName}
-          openPage={source => setPdf({ ...source, hasLink: !!detail?.scenes.some(scene => scene.sources.some(s => s.documentId === source.documentId && s.hasLink)) })} />
-      )}
       {pdf && (
         <PdfPane courseId={lesson.courseId} documentId={pdf.documentId} page={pdf.page} title={sourceName(pdf.documentId)}
           read={desktop!.readLecturePdf}
           onClose={() => setPdf(undefined)}
           onOpenBrightspace={pdf.hasLink ? () => void openSource(pdf.documentId) : undefined} />
+      )}
+      {desktop && (
+        <StudyPanel videoId={lesson.videoId} desktop={desktop} sourceName={sourceName}
+          openPage={source => setPdf({ ...source, hasLink: !!detail?.scenes.some(scene => scene.sources.some(s => s.documentId === source.documentId && s.hasLink)) })} />
       )}
     </div>
   );
@@ -254,7 +268,10 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
           {onAsk && <button type="button" onClick={onAsk}>Ask a question</button>}
         </div>
       )}
-      {current && <LessonPlayer lesson={current} label={name(current)} desktop={desktop} refreshKey={refreshKey + attempt} />}
+      {current && (
+        <LessonPlayer key={current.videoId} lesson={current} label={name(current)} desktop={desktop}
+          refreshKey={refreshKey + attempt} onRegenerate={onRegenerate} />
+      )}
       {items.length > 0 && (
         <ul className="lesson-list">
           {items.map(lesson => (
@@ -267,10 +284,6 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
                   <strong>{lesson.title}</strong>
                   <span className="hint">{courseId ? '' : `${courseTitle(lesson.courseId) ?? 'Course lesson'} · `}{formatDate(lesson.createdAt)} · {formatDuration(lesson.durationSeconds)}</span>
                 </button>
-              )}
-              {renaming !== lesson.videoId && onRegenerate && lesson.question && (
-                <button type="button" className="secondary" aria-label={`Regenerate ${lesson.title}`}
-                  onClick={() => onRegenerate(lesson)}>Regenerate</button>
               )}
               {renaming !== lesson.videoId && (
                 <button type="button" className="secondary" aria-label={`Rename ${lesson.title}`}

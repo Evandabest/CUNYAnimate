@@ -313,7 +313,11 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
   const live = desktop.mode === 'brightspace';
 
   useEffect(() => { heading.current?.focus(); }, []);
-  useEffect(() => { if (draft) setTab('ask'); }, [draft]);
+
+  function regenerateLesson(lesson: LessonVideo) {
+    setTab('ask');
+    onRegenerate(lesson);
+  }
 
   useEffect(() => {
     let current = true;
@@ -356,7 +360,7 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
       <Tabs label="Course sections" idPrefix={prefix} tabs={tabs} active={tab} onChange={setTab} />
       <TabPanel idPrefix={prefix} id="ask" active={tab === 'ask'}>
         <QuestionForm key={draft?.id ?? 0} desktop={desktop} reconnect={reconnect} course={course}
-          onLessonReady={onLessonReady} draft={draft?.question} documents={documents} materialsVersion={attempt}
+          onLessonReady={onLessonReady} onRegenerate={regenerateLesson} draft={draft?.question} documents={documents} materialsVersion={attempt}
           retryMaterials={refreshMaterials} indexedIds={indexedIds}
           openMaterials={() => setTab('materials')} openLessons={() => setTab('lessons')}
           onLectureIndexed={() => setIndexRefresh(value => value + 1)} />
@@ -364,7 +368,7 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
       <TabPanel idPrefix={prefix} id="lessons" active={tab === 'lessons'}>
         {live ? (
           <LessonLibrary desktop={desktop} refreshKey={lessonsVersion} courseTitle={courseTitle} reconnect={reconnect}
-            courseId={course.courseId} onItems={onLessons} onRegenerate={onRegenerate} onAsk={() => setTab('ask')} />
+            courseId={course.courseId} onItems={onLessons} onRegenerate={regenerateLesson} onAsk={() => setTab('ask')} />
         ) : (
           <section className="panel"><h2>Lessons</h2><p>Lessons you make for this course appear here.</p></section>
         )}
@@ -387,8 +391,8 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
   );
 }
 
-function QuestionForm({ desktop, reconnect, course, onLessonReady, draft, documents, materialsVersion, retryMaterials, indexedIds, openMaterials, openLessons, onLectureIndexed }: WorkspaceProps & {
-  course: Course; onLessonReady: () => void; draft?: string;
+function QuestionForm({ desktop, reconnect, course, onLessonReady, onRegenerate, draft, documents, materialsVersion, retryMaterials, indexedIds, openMaterials, openLessons, onLectureIndexed }: WorkspaceProps & {
+  course: Course; onLessonReady: () => void; onRegenerate: (lesson: LessonVideo) => void; draft?: string;
   documents: LoadState<CourseDocument>; materialsVersion: number; retryMaterials: () => void;
   indexedIds: ReadonlySet<string>; openMaterials: () => void; openLessons: () => void; onLectureIndexed: () => void;
 }) {
@@ -617,7 +621,8 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, draft, docume
           {approved && desktop.mode === 'fixture' && <p role="status">Sample sources approved.</p>}
         </section>
       )}
-      {job && <LessonJobPanel key={job.jobId} initialJob={job} desktop={desktop} reconnect={reconnect} refreshSources={retireExpiredJob} onCompleted={onLessonReady} />}
+      {job && <LessonJobPanel key={job.jobId} initialJob={job} desktop={desktop} reconnect={reconnect}
+        refreshSources={retireExpiredJob} onCompleted={onLessonReady} onRegenerate={onRegenerate} />}
       {job && desktop.mode === 'brightspace' && (
         <p className="hint">Lessons are saved in this course’s <button type="button" className="link-button" onClick={openLessons}>Lessons</button> tab.</p>
       )}
