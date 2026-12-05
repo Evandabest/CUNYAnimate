@@ -112,3 +112,14 @@ button.danger { background: #a62f28; }
 .rename-lesson { display: flex; flex-wrap: wrap; gap: 0.5rem; flex: 1 1 20rem; align-items: center; }
 .rename-lesson input { flex: 1 1 14rem; padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 0.4rem; font: inherit; }
 .rename-lesson p { flex-basis: 100%; margin: 0; }
+.lesson-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+@media (min-width: 60rem) { .lesson-view:has(.lesson-sources) { grid-template-columns: minmax(0, 2.2fr) minmax(14rem, 1fr); } }
+.lesson-sources { padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 0.6rem; background: #f8fafd; align-self: start; }
+.lesson-sources h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.lesson-sources ol { list-style: none; margin: 0; padding: 0; }
+.lesson-sources > ol > li { padding: 0.5rem; border-radius: 0.45rem; border-inline-start: 3px solid transparent; }
+.lesson-sources > ol > li.current { background: #eef2ff; border-inline-start-color: var(--cuny-blue); }
+.lesson-sources ul { list-style: none; margin: 0.25rem 0 0; padding: 0; font-size: 0.9rem; }
+.lesson-sources ul li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; align-items: baseline; }
+.scene-seek, .link-button { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; text-align: start; }
+.link-button { font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }

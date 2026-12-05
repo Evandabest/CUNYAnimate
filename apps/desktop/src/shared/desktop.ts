@@ -126,16 +126,32 @@ export interface LessonVideo {
 
 export const LESSON_TITLE_MAX_LENGTH = 120;
 
+/** CA-710: one part of a lesson, timed against the video, with the lecture pages it cites. */
+export interface LessonScene {
+  id: string;
+  startSeconds: number;
+  endSeconds: number;
+  sources: { documentId: string; page: number; hasLink: boolean }[];
+}
+
+export interface LessonDetail extends LessonVideo {
+  scenes: LessonScene[];
+}
+
 export interface LessonLibraryAdapter {
   listLessons(): Promise<WorkspaceResult<LessonVideo[]>>;
   deleteLesson(videoId: string): Promise<WorkspaceResult<null>>;
   renameLesson(videoId: string, title: string): Promise<WorkspaceResult<LessonVideo>>;
+  getLesson(videoId: string): Promise<WorkspaceResult<LessonDetail>>;
+  openLessonSource(videoId: string, documentId: string): Promise<WorkspaceResult<null>>;
 }
 
 export const lessonLibraryChannels = {
   listLessons: 'workspace:list-lessons',
   deleteLesson: 'workspace:delete-lesson',
   renameLesson: 'workspace:rename-lesson',
+  getLesson: 'workspace:get-lesson',
+  openLessonSource: 'workspace:open-lesson-source',
 } satisfies Record<keyof LessonLibraryAdapter, string>;
 
 /** App-origin URL the window plays a lesson from; main proxies it to the local service. */

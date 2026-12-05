@@ -219,7 +219,7 @@ def test_end_to_end_with_worker_loops_and_library(config):
         video = videos[0]
         assert {(s["document_id"], s["page"]) for s in video["sources"]} >= {("stack-lecture", 3)}
         assert all(s["origin_link"] and s["source_revision"] for s in video["sources"])
-        assert client.get(f"/v1/videos/{video['video_id']}", headers=hdr()).get_json() == video
+        assert client.get(f"/v1/videos/{video['video_id']}", headers=hdr()).get_json() == {**video, "scenes": []}
         media = client.get(video["media"]["video"], headers=hdr())
         assert media.status_code == 200 and media.mimetype == "video/mp4"
         assert media.data.startswith(b"\x00\x00\x00\x18ftyp")
@@ -909,3 +909,44 @@ def query_path(db_path, sql):
         return conn.execute(sql).fetchall()
     finally:
         conn.close()
+
+
+def test_lesson_detail_times_each_scene_and_lists_its_cited_pages(config):
+    # CA-710: scenes come from the published source manifest, timed in seconds.
+    def real_shaped(manifest, out):
+        excerpts = json.loads((out / "source-manifest.json").read_text())["sources"]
+        first = excerpts[0]
+        (out / "source-manifest.json").write_text(json.dumps({
+            "schema_version": "1.0.0", "script_revision": "fake-1", "sample_rate": 24000,
+            "sources": {"src_a": {**first, "page": 3}, "src_b": {**first, "page": 1}},
+            "scenes": [
+                {"id": "intro", "citation_ids": ["src_a"], "start_sample": 0, "end_sample": 36000},
+                {"id": "example", "citation_ids": ["src_b", "src_a", "src_missing"], "start_sample": 36000, "end_sample": 60000},
+            ],
+            "artifacts": {"video": "lesson.mp4", "captions": "lesson.vtt"},
+        }))
+
+    app, client, manager, _ = build(config, worker=FakeWorker(mutate=real_shaped))
+    activate(client)
+    seed(client)
+    try:
+        new_job(client)
+        manager.run_one()
+        video_id = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]["video_id"]
+        detail = client.get(f"/v1/videos/{video_id}", headers=hdr()).get_json()
+    finally:
+        manager.shutdown()
+    intro, example = detail["scenes"]
+    assert (intro["id"], intro["start_seconds"], intro["end_seconds"]) == ("intro", 0.0, 1.5)
+    assert (example["start_seconds"], example["end_seconds"]) == (1.5, 2.5)
+    assert [s["page"] for s in intro["sources"]] == [3]
+    assert [s["page"] for s in example["sources"]] == [1, 3]  # sorted, unknown citation ignored
+    assert set(example["sources"][0]) == {"document_id", "page", "origin_link"}
+
+
+def test_lesson_detail_without_timing_still_lists_no_scenes(env):
+    app, client, manager, _ = env
+    new_job(client)
+    manager.run_one()
+    video_id = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]["video_id"]
+    assert client.get(f"/v1/videos/{video_id}", headers=hdr()).get_json()["scenes"] == []

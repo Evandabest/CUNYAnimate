@@ -91,7 +91,45 @@ class Library:
         return row
 
     def get(self, account_id: str, video_id: str) -> dict:
-        return _entry(self._row(account_id, video_id))
+        """One lesson, with its scenes timed against the video and the pages each scene cites (CA-710)."""
+        row = self._row(account_id, video_id)
+        entry = _entry(row)
+        entry["scenes"] = self._scenes(account_id, video_id, entry["sources"])
+        return entry
+
+    def _scenes(self, account_id: str, video_id: str, sources: list[dict]) -> list[dict]:
+        conn = self._open()
+        try:
+            found = conn.execute(
+                "SELECT source_path FROM videos WHERE video_id = ? AND account_id = ?", (video_id, account_id),
+            ).fetchone()
+        finally:
+            conn.close()
+        path = self.paths.resolve_inside_videos(found[0]) if found else None
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else {}
+            rate = manifest.get("sample_rate")
+            cited = manifest.get("sources", {})
+            links = {source["document_id"]: source.get("origin_link") for source in sources}
+            scenes = []
+            for scene in manifest.get("scenes", []):
+                pages = []
+                for source_id in scene.get("citation_ids", []):
+                    source = cited.get(source_id)
+                    if isinstance(source, dict) and isinstance(source.get("page"), int):
+                        page = {"document_id": str(source["document_id"]), "page": source["page"],
+                                "origin_link": links.get(str(source["document_id"]))}
+                        if page not in pages:
+                            pages.append(page)
+                scenes.append({
+                    "id": str(scene["id"]),
+                    "start_seconds": round(scene["start_sample"] / rate, 3),
+                    "end_seconds": round(scene["end_sample"] / rate, 3),
+                    "sources": sorted(pages, key=lambda item: (item["document_id"], item["page"])),
+                })
+            return scenes
+        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
+            return []  # an older or partial manifest: the lesson still plays, without the timed sources
 
     def rename(self, account_id: str, video_id: str, body: object) -> dict:
         """CA-708: set a lesson's title. The body is exactly {contract_version, title}."""

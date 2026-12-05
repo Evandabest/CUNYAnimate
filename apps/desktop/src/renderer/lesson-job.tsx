@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LessonJob, LessonJobsAdapter, LessonLibraryAdapter, LessonVideo } from '../shared/desktop';
-import { LessonPlayer } from './lesson-player';
+import type { CourseWorkspaceAdapter, LessonJob, LessonJobsAdapter, LessonLibraryAdapter, LessonVideo } from '../shared/desktop';
+import { LessonPlayer, type PlayerApi } from './lesson-player';
 
 const stages = {
   planning: 'Planning the lesson',
@@ -21,7 +21,7 @@ function status(job: LessonJob) {
 
 export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources, onCompleted }: {
   initialJob: LessonJob;
-  desktop: LessonJobsAdapter & Partial<LessonLibraryAdapter>;
+  desktop: LessonJobsAdapter & Partial<LessonLibraryAdapter & Pick<CourseWorkspaceAdapter, 'listDocuments'>>;
   reconnect: () => void;
   refreshSources: () => void;
   onCompleted?: () => void;
@@ -105,7 +105,8 @@ export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources,
           <span aria-hidden="true">{Math.round((job.progress ?? 0) * 100)}%</span>
         </div>
       )}
-      {lesson && <LessonPlayer lesson={lesson} label="Your new lesson" />}
+      {lesson && <LessonPlayer lesson={lesson} label="Your new lesson"
+        desktop={desktop.getLesson && desktop.openLessonSource && desktop.listDocuments ? desktop as PlayerApi : undefined} />}
       {job.error && <p role="alert">{job.error.message}</p>}
       {feedback && <p role="alert">{feedback}</p>}
       {running && <button type="button" className="secondary" disabled={busy} onClick={() => void change(desktop.cancelLessonJob)}>Cancel lesson</button>}

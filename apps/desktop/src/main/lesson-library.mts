@@ -1,6 +1,6 @@
 import { LocalIngestionError, type ActiveAccount, type createLocalIngestionClient } from './document-sync.mts';
 import type { createSourceSession } from './source-session.mts';
-import { workspaceFailure, type LessonLibraryAdapter, type LessonVideo } from '../shared/desktop.ts';
+import { workspaceFailure, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonVideo } from '../shared/desktop.ts';
 
 type LocalApi = ReturnType<typeof createLocalIngestionClient>;
 type Sources = Pick<ReturnType<typeof createSourceSession>, 'runScoped'>;
@@ -19,6 +19,32 @@ function readLesson(item: Record<string, unknown>): LessonVideo {
     createdAt: item.created_at, sourcePages: item.sources.length, title, question };
 }
 
+type Link = { documentId: string; page: number; link: string | null };
+
+function readScenes(value: unknown): { scenes: LessonScene[]; links: Link[] } {
+  const links: Link[] = [];
+  if (!Array.isArray(value)) return { scenes: [], links };
+  const scenes = value.map((item: Record<string, unknown>) => {
+    const start = Number(item?.start_seconds);
+    const end = Number(item?.end_seconds);
+    if (typeof item?.id !== 'string' || !Number.isFinite(start) || !Number.isFinite(end) || !Array.isArray(item.sources)) {
+      throw new LocalIngestionError('invalid_video_response');
+    }
+    return {
+      id: item.id, startSeconds: start, endSeconds: end,
+      sources: item.sources.map((source: Record<string, unknown>) => {
+        if (typeof source?.document_id !== 'string' || !ID.test(source.document_id) || !Number.isSafeInteger(source.page)) {
+          throw new LocalIngestionError('invalid_video_response');
+        }
+        const link = typeof source.origin_link === 'string' ? source.origin_link : null;
+        links.push({ documentId: source.document_id, page: source.page as number, link });
+        return { documentId: source.document_id, page: source.page as number, hasLink: !!link };
+      }),
+    };
+  });
+  return { scenes, links };
+}
+
 export function readLessons(value: unknown): LessonVideo[] {
   const body = value as { contract_version?: unknown; videos?: unknown } | null;
   if (body?.contract_version !== '1.0.0' || !Array.isArray(body.videos)) throw new LocalIngestionError('invalid_video_response');
@@ -34,7 +60,11 @@ function failure(error: unknown) {
   return workspaceFailure(code, 'Your lessons could not be loaded.');
 }
 
-export function createLessonLibrary(sources?: Sources, service?: LocalApi): LessonLibraryAdapter & {
+export function createLessonLibrary(sources?: Sources, service?: LocalApi, options: {
+  /** Opens a Brightspace page; only links on this origin are opened. */
+  openExternal?: (url: string) => Promise<void>;
+  origin?: string;
+} = {}): LessonLibraryAdapter & {
   media(videoId: string, kind: 'video' | 'captions', range: string | null): Promise<Response>;
 } {
   return {
@@ -51,6 +81,34 @@ export function createLessonLibrary(sources?: Sources, service?: LocalApi): Less
       if (!sources || !service) return workspaceFailure('preview_unavailable', 'The local service is not available.');
       try {
         await sources.runScoped((account: ActiveAccount, signal: AbortSignal) => service.deleteVideo(account, videoId, signal));
+        return { ok: true as const, value: null };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+    async getLesson(videoId) {
+      if (!sources || !service) return workspaceFailure('preview_unavailable', 'The local service is not available.');
+      try {
+        const result = await sources.runScoped((account: ActiveAccount, signal: AbortSignal) => service.getVideo(account, videoId, signal));
+        const body = result.value as Record<string, unknown>;
+        const detail: LessonDetail = { ...readLesson(body), scenes: readScenes(body.scenes).scenes };
+        return { ok: true as const, value: detail };
+      } catch (error) {
+        return failure(error);
+      }
+    },
+    async openLessonSource(videoId, documentId) {
+      if (!sources || !service || !options.openExternal || !options.origin) {
+        return workspaceFailure('source_link_unavailable', 'This source has no Brightspace link.');
+      }
+      try {
+        const result = await sources.runScoped((account: ActiveAccount, signal: AbortSignal) => service.getVideo(account, videoId, signal));
+        const link = readScenes((result.value as Record<string, unknown>).scenes).links.find(item => item.documentId === documentId)?.link;
+        const url = link ? new URL(link, options.origin) : null;
+        if (!url || url.origin !== new URL(options.origin).origin || url.protocol !== 'https:') {
+          return workspaceFailure('source_link_unavailable', 'This source has no Brightspace link.');
+        }
+        await options.openExternal(url.href);
         return { ok: true as const, value: null };
       } catch (error) {
         return failure(error);
@@ -89,6 +147,8 @@ export function createFixtureLessonLibrary(): ReturnType<typeof createLessonLibr
     async listLessons() { return { ok: true, value: [] }; },
     async deleteLesson() { return workspaceFailure('video_not_found', 'That lesson is no longer in your library.'); },
     async renameLesson() { return workspaceFailure('video_not_found', 'That lesson is no longer in your library.'); },
+    async getLesson() { return workspaceFailure('video_not_found', 'That lesson is no longer in your library.'); },
+    async openLessonSource() { return workspaceFailure('source_link_unavailable', 'This source has no Brightspace link.'); },
     async media() { return new Response(null, { status: 404 }); },
   };
 }

@@ -71,3 +71,21 @@ test('lessons carry their title and prompt and can be renamed (CA-708)', async (
   assert.equal(renamed.value.title, 'Stack basics');
   assert.deepEqual(JSON.parse(calls.at(-1).body), { contract_version: '1.0.0', title: 'Stack basics' });
 });
+
+test('lesson detail maps timed scenes and opens only Brightspace links it cites (CA-710)', async () => {
+  const detail = { ...video, scenes: [
+    { id: 'intro', start_seconds: 0, end_seconds: 12.5, sources: [{ document_id: 'doc-1', page: 3, origin_link: 'https://brightspace.example.edu/d2l/le/content/1/viewContent/doc-1/View' }] },
+    { id: 'evil', start_seconds: 12.5, end_seconds: 20, sources: [{ document_id: 'doc-2', page: 1, origin_link: 'https://evil.example.com/' }] },
+  ] };
+  const fetcher = async () => new Response(JSON.stringify(detail), { status: 200 });
+  const opened = [];
+  const library = createLessonLibrary(sources, createLocalIngestionClient('http://127.0.0.1:8750', 'token', fetcher), {
+    origin: 'https://brightspace.example.edu', openExternal: async (url) => { opened.push(url); },
+  });
+  const lesson = await library.getLesson('vid-1');
+  assert.deepEqual(lesson.value.scenes[0], { id: 'intro', startSeconds: 0, endSeconds: 12.5, sources: [{ documentId: 'doc-1', page: 3, hasLink: true }] });
+  assert.equal((await library.openLessonSource('vid-1', 'doc-1')).ok, true);
+  assert.equal((await library.openLessonSource('vid-1', 'doc-2')).error.code, 'source_link_unavailable');
+  assert.equal((await library.openLessonSource('vid-1', 'doc-9')).error.code, 'source_link_unavailable');
+  assert.deepEqual(opened, ['https://brightspace.example.edu/d2l/le/content/1/viewContent/doc-1/View']);
+});

@@ -143,7 +143,9 @@ void app.whenReady().then(async () => {
     });
   }
   const library = useFixture ? createFixtureMaterialLibrary() : createMaterialLibrary(service ? liveWorkspace?.sources : undefined);
-  lessons = useFixture ? createFixtureLessonLibrary() : createLessonLibrary(service ? liveWorkspace?.sources : undefined, service);
+  lessons = useFixture ? createFixtureLessonLibrary() : createLessonLibrary(service ? liveWorkspace?.sources : undefined, service, {
+    origin: client?.origin, openExternal: (url) => shell.openExternal(url),
+  });
   registerWorkspaceHandlers(workspace, review, createLessonJobs(liveWorkspace?.sources, service), library, lessons, (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;

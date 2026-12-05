@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { LESSON_TITLE_MAX_LENGTH, lessonMediaUrl, type LessonLibraryAdapter, type LessonVideo } from '../shared/desktop';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LESSON_TITLE_MAX_LENGTH, lessonMediaUrl, type CourseWorkspaceAdapter, type LessonDetail, type LessonLibraryAdapter, type LessonScene, type LessonVideo } from '../shared/desktop';
 
 export function formatDuration(seconds: number) {
   const whole = Math.max(0, Math.round(seconds));
@@ -11,23 +11,101 @@ function formatDate(iso: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
+
+/** The scene playing at time t: the last scene that has started. */
+export function sceneAt(scenes: LessonScene[], t: number) {
+  let current = -1;
+  scenes.forEach((scene, index) => { if (t + 0.05 >= scene.startSeconds) current = index; });
+  return current;
+}
+
 /** Plays one lesson from the app origin; main streams it from the local service with captions. */
-export function LessonPlayer({ lesson, label }: { lesson: LessonVideo; label: string }) {
+export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
+  lesson: LessonVideo; label: string; desktop?: PlayerApi; refreshKey?: number;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [detail, setDetail] = useState<LessonDetail>();
+  const [titles, setTitles] = useState<Map<string, string>>(new Map());
+  const [current, setCurrent] = useState(-1);
+  const [feedback, setFeedback] = useState('');
+
+  useEffect(() => {
+    if (!desktop) return;
+    let live = true;
+    setDetail(undefined);
+    void desktop.getLesson(lesson.videoId).then(result => { if (live && result.ok) setDetail(result.value); }).catch(() => {});
+    void desktop.listDocuments(lesson.courseId).then(result => {
+      if (live && result.ok) setTitles(new Map(result.value.map(item => [item.documentId, item.title])));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [desktop, lesson.videoId, lesson.courseId, refreshKey]);
+
+  const scenes = detail?.scenes ?? [];
+  const sync = () => setCurrent(sceneAt(scenes, video.current?.currentTime ?? 0));
+
+  function seek(scene: LessonScene) {
+    if (!video.current) return;
+    video.current.currentTime = scene.startSeconds;
+    void video.current.play().catch(() => {});
+  }
+
+  async function openSource(documentId: string) {
+    if (!desktop) return;
+    setFeedback('');
+    const result = await desktop.openLessonSource(lesson.videoId, documentId).catch(() => undefined);
+    if (!result?.ok) setFeedback(result?.error.message ?? 'Could not open the source.');
+  }
+
+  const sourceName = (documentId: string) => titles.get(documentId) ?? 'Lecture PDF';
+
   return (
-    <figure className="lesson-player">
-      <video key={lesson.videoId} controls preload="metadata" aria-label={label} src={lessonMediaUrl(lesson.videoId, 'video')}>
-        <track kind="captions" srcLang="en" label="English" default src={lessonMediaUrl(lesson.videoId, 'captions')} />
-      </video>
-      <figcaption className="hint">
-        {formatDuration(lesson.durationSeconds)} · {lesson.sourcePages} source {lesson.sourcePages === 1 ? 'page' : 'pages'} · Captions on
-      </figcaption>
-      {lesson.question && (
-        <details className="lesson-prompt">
-          <summary>Prompt</summary>
-          <p>{lesson.question}</p>
-        </details>
+    <div className="lesson-view">
+      <figure className="lesson-player">
+        <video ref={video} key={lesson.videoId} controls preload="metadata" aria-label={label}
+          src={lessonMediaUrl(lesson.videoId, 'video')} onTimeUpdate={sync} onSeeked={sync}>
+          <track kind="captions" srcLang="en" label="English" default src={lessonMediaUrl(lesson.videoId, 'captions')} />
+        </video>
+        <figcaption className="hint">
+          {formatDuration(lesson.durationSeconds)} · {lesson.sourcePages} source {lesson.sourcePages === 1 ? 'page' : 'pages'} · Captions on
+        </figcaption>
+        {lesson.question && (
+          <details className="lesson-prompt">
+            <summary>Prompt</summary>
+            <p>{lesson.question}</p>
+          </details>
+        )}
+      </figure>
+      {scenes.length > 0 && (
+        <aside className="lesson-sources" aria-label="Sources for this lesson">
+          <h3>Sources</h3>
+          <p className="visually-hidden" aria-live="polite">
+            {current >= 0 ? `Now playing part ${current + 1} of ${scenes.length}` : ''}
+          </p>
+          <ol>
+            {scenes.map((scene, index) => (
+              <li key={scene.id} className={index === current ? 'current' : undefined} aria-current={index === current ? 'step' : undefined}>
+                <button type="button" className="scene-seek" onClick={() => seek(scene)}>
+                  Part {index + 1} · {formatDuration(scene.startSeconds)}–{formatDuration(scene.endSeconds)}
+                </button>
+                <ul>
+                  {scene.sources.map(source => (
+                    <li key={`${source.documentId}:${source.page}`}>
+                      <span>{sourceName(source.documentId)} · Page {source.page}</span>
+                      {source.hasLink && (
+                        <button type="button" className="link-button" onClick={() => void openSource(source.documentId)}
+                          aria-label={`Open ${sourceName(source.documentId)} in Brightspace`}>Open in Brightspace</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+          {feedback && <p role="alert">{feedback}</p>}
+        </aside>
       )}
-    </figure>
+    </div>
   );
 }
 
@@ -69,7 +147,7 @@ export function RenameLesson({ lesson, rename, done }: {
 }
 
 export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onRegenerate }: {
-  desktop: LessonLibraryAdapter;
+  desktop: LessonLibraryAdapter & PlayerApi;
   refreshKey: number;
   courseTitle: (courseId: string) => string | undefined;
   reconnect: () => void;
@@ -129,7 +207,7 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
       {library.status === 'ready' && items.length === 0 && (
         <p role="status">No lessons yet. Ask a question, review the sources and approve them to make one.</p>
       )}
-      {current && <LessonPlayer lesson={current} label={name(current)} />}
+      {current && <LessonPlayer lesson={current} label={name(current)} desktop={desktop} refreshKey={refreshKey + attempt} />}
       {items.length > 0 && (
         <ul className="lesson-list">
           {items.map(lesson => (
