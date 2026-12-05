@@ -183,12 +183,17 @@ export function RenameLesson({ lesson, rename, done }: {
   );
 }
 
-export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onRegenerate }: {
+export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onRegenerate, courseId, onItems, onAsk }: {
   desktop: LessonLibraryAdapter & PlayerApi;
   refreshKey: number;
   courseTitle: (courseId: string) => string | undefined;
   reconnect: () => void;
   onRegenerate?: (lesson: LessonVideo) => void;
+  /** CA-713: only this course's lessons. */
+  courseId?: string;
+  /** Every lesson in the library after each load, for counts elsewhere. */
+  onItems?: (lessons: LessonVideo[]) => void;
+  onAsk?: () => void;
 }) {
   const [library, setLibrary] = useState<Library>({ status: 'loading' });
   const [selected, setSelected] = useState<string>();
@@ -202,13 +207,15 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
     void desktop.listLessons().then((result) => {
       if (!current) return;
       if (result.ok) {
-        setLibrary({ status: 'ready', items: result.value });
-        setSelected(id => result.value.some(item => item.videoId === id) ? id : result.value[0]?.videoId);
+        onItems?.(result.value);
+        const mine = courseId ? result.value.filter(item => item.courseId === courseId) : result.value;
+        setLibrary({ status: 'ready', items: mine });
+        setSelected(id => mine.some(item => item.videoId === id) ? id : mine[0]?.videoId);
       } else if (result.error.code === 'session_expired') reconnect();
       else setLibrary({ status: 'error', message: result.error.message });
     }).catch(() => { if (current) setLibrary({ status: 'error', message: 'Your lessons could not be loaded.' }); });
     return () => { current = false; };
-  }, [desktop, refreshKey, attempt, reconnect]);
+  }, [desktop, refreshKey, attempt, reconnect, courseId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function remove(videoId: string) {
     setConfirming(undefined);
@@ -236,13 +243,16 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
   return (
     <section className="lesson-library" aria-labelledby="lessons-heading">
       <div className="lesson-library-header">
-        <h2 id="lessons-heading">My lessons</h2>
-        <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>Refresh</button>
+        <h2 id="lessons-heading">{courseId ? 'Lessons' : 'My lessons'}</h2>
+        <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>Refresh lessons</button>
       </div>
       {library.status === 'loading' && <p role="status">Loading your lessons…</p>}
       {library.status === 'error' && <p role="alert">{library.message}</p>}
       {library.status === 'ready' && items.length === 0 && (
-        <p role="status">No lessons yet. Ask a question, review the sources and approve them to make one.</p>
+        <div className="empty">
+          <p role="status">No lessons yet. Ask a question, review the sources and approve them to make one.</p>
+          {onAsk && <button type="button" onClick={onAsk}>Ask a question</button>}
+        </div>
       )}
       {current && <LessonPlayer lesson={current} label={name(current)} desktop={desktop} refreshKey={refreshKey + attempt} />}
       {items.length > 0 && (
@@ -255,7 +265,7 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
                 <button type="button" className="lesson-pick" aria-pressed={lesson.videoId === selected}
                   onClick={() => { setSelected(lesson.videoId); setConfirming(undefined); }}>
                   <strong>{lesson.title}</strong>
-                  <span className="hint">{courseTitle(lesson.courseId) ?? 'Course lesson'} · {formatDate(lesson.createdAt)} · {formatDuration(lesson.durationSeconds)}</span>
+                  <span className="hint">{courseId ? '' : `${courseTitle(lesson.courseId) ?? 'Course lesson'} · `}{formatDate(lesson.createdAt)} · {formatDuration(lesson.durationSeconds)}</span>
                 </button>
               )}
               {renaming !== lesson.videoId && onRegenerate && lesson.question && (
