@@ -83,6 +83,8 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
               {pending === 'sign-in' ? 'Waiting for sign-in…' : busy ? 'Updating connection…'
                 : connected ? (fixture ? 'Sample account connected' : 'Brightspace connected') : 'Disconnected'}
             </span>
+            {connected && !fixture && <button className="secondary" disabled={busy}
+              onClick={() => updateConnection(desktop.connect, 'sign-in')}>Sign in again</button>}
             {connected && <button className="secondary" disabled={busy} onClick={() => updateConnection(desktop.disconnect, 'sign-out')}>Disconnect</button>}
           </div>
         </div>
