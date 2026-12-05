@@ -138,6 +138,8 @@ svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .yellow { color: #f2d27a; } .white { color: #f1efe6; }
 .xs { font-size: 34px; } .s { font-size: 42px; } .m { font-size: 46px; } .l { font-size: 70px; }
 line, rect { stroke: #ebe8dc; stroke-width: 4; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.lifeline { stroke: #a4b3a9; stroke-dasharray: 8 10; stroke-width: 2; }
+.message { stroke: #f2d27a; }
 </style></head>
 <body><div id="frame"><div id="board"><svg id="svg" viewBox="0 0 1920 1080" preserveAspectRatio="none">
 <defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -164,24 +166,38 @@ data.segments.forEach((segment, index) => {
       const [x, y, w, h] = item.points;
       node = document.createElementNS(NS, 'rect');
       Object.entries({ x, y, width: w, height: h, rx: 6, pathLength: 1 }).forEach(([k, v]) => node.setAttribute(k, v));
-    } else if (item.stroke === 'arrow') {
+    } else if (item.stroke === 'arrow' || item.stroke === 'line') {
       const [x1, y1, x2, y2] = item.points;
       node = document.createElementNS(NS, 'line');
-      Object.entries({ x1, y1, x2, y2, pathLength: 1, 'marker-end': 'url(#head)' }).forEach(([k, v]) => node.setAttribute(k, v));
+      Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => node.setAttribute(k, v));
+      if (item.stroke === 'arrow') {
+        node.setAttribute('marker-end', 'url(#head)');
+        if (item.color === 'yellow') node.setAttribute('class', 'message');
+      } else node.setAttribute('class', 'lifeline');
     } else continue;
     node.style.display = 'none';
     svg.appendChild(node);
     nodes.push({ node, item, segment: index, text: item.chalk !== undefined });
   }
 });
-window.renderState = (state) => {
+function drawState(state) {
   state.forEach((progress, i) => {
-    const { node, text } = nodes[i];
+    const { node, item, text } = nodes[i];
     node.style.display = progress > 0 ? '' : 'none';
     if (progress <= 0) return;
     if (text) node.style.clipPath = progress >= 1 ? '' : `inset(0 ${(1 - progress) * 100}% 0 0)`;
-    else { node.style.strokeDasharray = '1'; node.style.strokeDashoffset = String(1 - progress); }
+    else if (item.stroke === 'arrow') {
+      const [x1, y1, x2, y2] = item.points;
+      node.setAttribute('x2', x1 + (x2 - x1) * progress);
+      node.setAttribute('y2', y1 + (y2 - y1) * progress);
+    } else if (item.stroke === 'box') {
+      node.style.strokeDasharray = '1';
+      node.style.strokeDashoffset = String(1 - progress);
+    }
   });
+}
+window.renderState = (state) => {
+  drawState(state);
   return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
 };
 // CA-703: shrink any text that would run out of its box, into an arrow or into the next row.
@@ -189,11 +205,13 @@ window.renderState = (state) => {
 function spanOf(item) {
   if (item.stroke === 'box') return [item.points[0], item.points[0] + item.points[2]];
   if (item.stroke === 'arrow') return [Math.min(item.points[0], item.points[2]), Math.max(item.points[0], item.points[2])];
+  if (item.stroke === 'line') return [item.points[0], item.points[2]];
   return [item.x, item.x + item.width];
 }
 function topOf(item) {
   if (item.stroke === 'box') return item.points[1];
   if (item.stroke === 'arrow') return Math.min(item.points[1], item.points[3]) - 8;
+  if (item.stroke === 'line') return Math.min(item.points[1], item.points[3]);
   return item.y;
 }
 function fitScene(mine) {

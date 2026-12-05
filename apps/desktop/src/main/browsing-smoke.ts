@@ -127,6 +127,10 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
 
   if (exerciseJobs) {
     await click('.course-row[data-course-id="910001"]');
+    await click('#course-tab-lessons');
+    await visible('.lesson-empty h2', 'No lessons yet');
+    await click('.lesson-empty button', 'Ask a question');
+    await until(() => run(`document.activeElement === document.querySelector('#question')`), 'focused Ask question');
     await visible('#lecture', 'connector-lecture.pdf');
     await run(`{
       const lecture = document.querySelector('#lecture');

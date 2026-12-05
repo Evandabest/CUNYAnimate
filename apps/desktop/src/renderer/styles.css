@@ -213,6 +213,11 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .material-state.failed { color: var(--bad); }
 
 /* Lessons: chalkboard only here. */
+.lesson-empty { display: grid; justify-items: center; max-inline-size: 28rem; margin-inline: auto;
+  padding-block: clamp(1.25rem, 4vw, 2.75rem); text-align: center; }
+.lesson-empty h2 { margin: 0 0 0.45rem; }
+.lesson-empty p { color: var(--muted); margin-block-end: 1.2rem; }
+.lesson-empty button { justify-self: center; min-block-size: 44px; }
 .lesson-list { list-style: none; margin: 1rem 0 0; padding: 0; }
 .lesson-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.55rem 0.6rem; border-top: 1px solid var(--line); }
 .lesson-list li.selected { background: var(--tint); border-radius: var(--r-sm); box-shadow: inset 3px 0 0 var(--cuny-blue); }

@@ -102,12 +102,16 @@ def _enum(*values: str) -> dict:
 ID = {"type": "string", "pattern": r"^[a-z0-9][a-z0-9_-]{0,39}(?![\s\S])"}
 LABEL = _text(60)
 NARRATION = _object(id=ID, text=_text(MAX_NARRATION_CUE_CHARS))
+SEQUENCE_MESSAGE = _object(narration_cue_id=ID, sender=_text(30), receiver=_text(30), label=_text(44))
 VISUAL = {
     "anyOf": [
         _object(type=_enum("labeled_diagram"), narration_cue_id=ID,
                 title=LABEL, labels=_array(LABEL, 6)),
         _object(type=_enum("state_transition"), narration_cue_id=ID,
                 before=LABEL, action=LABEL, after=LABEL),
+        _object(type=_enum("sequence_diagram"), narration_cue_id=ID, title=LABEL,
+                participants={**_array(_text(30), 4), "minItems": 2},
+                messages=_array(SEQUENCE_MESSAGE, MAX_CUES_PER_SCENE)),
         _object(type=_enum("worked_step"), narration_cue_id=ID,
                 title=LABEL, expression=_text(140),
                 step_number={"type": "integer", "minimum": 1, "maximum": MAX_SCENES}),
@@ -155,6 +159,21 @@ def structured_output_schema() -> dict:
     return _structured_schema(RESULT_SCHEMA)
 
 
+def _valid_sequence(visual, narration):
+    participants = set(visual["participants"])
+    if len(participants) != len(visual["participants"]):
+        return False
+    order = {cue["id"]: index for index, cue in enumerate(narration)}
+    previous = order[visual["narration_cue_id"]] - 1
+    for message in visual["messages"]:
+        cue = order.get(message["narration_cue_id"], -1)
+        sender, receiver = message["sender"], message["receiver"]
+        if cue <= previous or sender == receiver or not {sender, receiver} <= participants:
+            return False
+        previous = cue
+    return True
+
+
 def validate_and_freeze(
     envelope: object, sources: dict[str, dict], budget: OutputBudget,
 ) -> PlanningResult:
@@ -187,6 +206,11 @@ def validate_and_freeze(
             or any(visual["narration_cue_id"] not in cues for visual in scene["visuals"])
         ):
             return PlanningError("invalid_storyboard")
+        for visual in scene["visuals"]:
+            if visual["type"] == "sequence_diagram" and (
+                len(scene["visuals"]) != 1 or not _valid_sequence(visual, scene["narration"])
+            ):
+                return PlanningError("invalid_storyboard")
         used_citations.update(citations)
         used_cues.update(cues)
         narration_chars += sum(len(cue["text"]) for cue in scene["narration"])

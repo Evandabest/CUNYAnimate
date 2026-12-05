@@ -244,6 +244,7 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
   }
 
   const items = library.status === 'ready' ? library.items : [];
+  const empty = library.status === 'ready' && items.length === 0;
   const current = items.find(item => item.videoId === selected);
   const name = (lesson: LessonVideo) => lesson.title;
   function renamed(updated?: LessonVideo, message?: string) {
@@ -256,15 +257,18 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onR
 
   return (
     <section className="lesson-library" aria-labelledby="lessons-heading">
-      <div className="lesson-library-header">
-        <h2 id="lessons-heading">{courseId ? 'Lessons' : 'My lessons'}</h2>
-        <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>Refresh lessons</button>
-      </div>
+      {!empty && (
+        <div className="lesson-library-header">
+          <h2 id="lessons-heading">{courseId ? 'Lessons' : 'My lessons'}</h2>
+          <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>Refresh lessons</button>
+        </div>
+      )}
       {library.status === 'loading' && <p role="status">Loading your lessons…</p>}
       {library.status === 'error' && <p role="alert">{library.message}</p>}
-      {library.status === 'ready' && items.length === 0 && (
-        <div className="empty">
-          <p role="status">No lessons yet. Ask a question, review the sources and approve them to make one.</p>
+      {empty && (
+        <div className="lesson-empty">
+          <h2 id="lessons-heading">No lessons yet</h2>
+          <p>Ask a question to make your first lesson.</p>
           {onAsk && <button type="button" onClick={onAsk}>Ask a question</button>}
         </div>
       )}

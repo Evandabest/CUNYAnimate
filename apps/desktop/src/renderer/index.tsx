@@ -373,7 +373,10 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
       <TabPanel idPrefix={prefix} id="lessons" active={tab === 'lessons'}>
         {live ? (
           <LessonLibrary desktop={desktop} refreshKey={lessonsVersion} courseTitle={courseTitle} reconnect={reconnect}
-            courseId={course.courseId} onItems={onLessons} onRegenerate={regenerateLesson} onAsk={() => setTab('ask')} />
+            courseId={course.courseId} onItems={onLessons} onRegenerate={regenerateLesson} onAsk={() => {
+              setTab('ask');
+              requestAnimationFrame(() => heading.current?.closest('.course-view')?.querySelector<HTMLTextAreaElement>('#question')?.focus());
+            }} />
         ) : (
           <section className="panel"><h2>Lessons</h2><p>Lessons you make for this course appear here.</p></section>
         )}

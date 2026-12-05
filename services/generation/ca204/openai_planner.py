@@ -126,6 +126,16 @@ Consistency rules (the board and the narration are one explanation):
 - Each visual must show what its narration cue is saying while that cue is spoken.
 - Keep labels short (about 40 characters) so they fit their boxes: name the idea, let narration explain.
 - State-transition actions are short (about 30 characters): the input or rule, not a sentence.
+- Choose the picture that explains the mechanism. For a protocol, request/response, distributed
+  interaction, or message flow supported by the sources, use a sequence_diagram as the scene's only
+  visual. Give it 2 to 4 distinct participants in lane order (names up to 30 characters) and 1 to 4
+  ordered messages. Each message names its sender and receiver exactly as listed in participants,
+  uses a short label (up to 44 characters), and points to its own, distinct narration cue. Start
+  the diagram at the first message's cue or earlier. Say what the message does at that cue.
+- For an automaton, show the initial state and trace relevant transitions in input order, using
+  state_transition for each meaningful move and stating the evidence-backed acceptance outcome.
+  For an algorithm, show the intermediate value or state at each worked_step. Reserve
+  labeled_diagram for naming parts. Do not put a transition table or an ordering into a label grid.
 - Do not introduce facts, examples or terms that the excerpts do not support.
 Finally, reread the whole storyboard against the excerpts and the glossary and fix any mismatch."""
 

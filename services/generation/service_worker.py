@@ -25,6 +25,7 @@ import wave
 from .ca204.openai_planner import OpenAIResponsesClient, OpenAIStoryboardPlanner
 from .ca204.storyboard import OutputBudget, PlanningError
 from .ca304.frames import FrameRenderer
+from .ca304.hyperframes import HYPERFRAMES_CLI, HyperFramesRenderer
 from .ca304.limits import WorkerLimits
 from .ca304.toolkit import ToolkitRenderer
 from .ca304.worker import RenderCancelled, render_storyboard
@@ -83,7 +84,7 @@ def _log(job_id: str, message: str) -> None:
 class LiveWorker:
     planner: OpenAIStoryboardPlanner
     voice: object
-    renderer: FrameRenderer | ToolkitRenderer
+    renderer: FrameRenderer | HyperFramesRenderer | ToolkitRenderer
     budget: OutputBudget = OutputBudget()
     limits: WorkerLimits = SERVICE_LIMITS
 
@@ -98,13 +99,18 @@ class LiveWorker:
         kind = env.get("CUNYANIMATE_RENDERER", "frames")
         if kind == "frames":
             renderer = FrameRenderer(browser)
+        elif kind == "hyperframes":
+            node = shutil.which("node", path=env.get("PATH"))
+            if not node or not HYPERFRAMES_CLI.is_file():
+                raise ValueError("Install Node and run npm ci --ignore-scripts in services/generation/ca304/hyperframes-runtime.")
+            renderer = HyperFramesRenderer(browser, Path(node))
         elif kind == "toolkit":
             toolkit = Path(env.get("CUNYANIMATE_TOOLKIT", ""))
             if not (toolkit / "templates" / "lecture").is_dir():
                 raise ValueError("Set CUNYANIMATE_TOOLKIT to the pinned agent-video-toolkit checkout.")
             renderer = ToolkitRenderer(toolkit, browser)
         else:
-            raise ValueError("CUNYANIMATE_RENDERER must be 'frames' or 'toolkit'.")
+            raise ValueError("CUNYANIMATE_RENDERER must be 'frames', 'hyperframes', or 'toolkit'.")
         if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
             raise ValueError("Install ffmpeg and ffprobe for the live worker.")
         return cls(

@@ -52,7 +52,7 @@ Pass only the local token to Electron. If you change the API port, set `CUNYANIM
 | --- | --- |
 | `CUNYANIMATE_WORKER=live` | Enables live lesson generation. |
 | `CUNYANIMATE_SPEECH=edge\|local` | `edge` uses Microsoft Edge Read Aloud and requires internet access. `local` uses the macOS Samantha voice. |
-| `CUNYANIMATE_RENDERER=frames\|toolkit` | `frames` uses headless Chrome and FFmpeg. For `toolkit`, follow the [pinned toolkit setup](services/generation/ca304/README.md#local-fixture) and set `CUNYANIMATE_TOOLKIT` to that checkout. |
+| `CUNYANIMATE_RENDERER=frames\|hyperframes\|toolkit` | `frames` is the default. See the [local HyperFrames setup](services/generation/ca304/README.md#hyperframes-on-macos) for the optional frame-by-frame renderer. For `toolkit`, use the [pinned toolkit checkout](services/generation/ca304/README.md#local-fixture) and set `CUNYANIMATE_TOOLKIT`. |
 | `CUNYANIMATE_BROWSER` | Path to the Chrome or Chromium executable if Chrome is installed outside its standard macOS location. |
 | `CUNYANIMATE_LESSONS_DIR` | Optional directory for copies of completed lesson media and metadata. The example uses the repo's gitignored `lessons/` folder. The in-app library uses the API's app-data directory. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Used by the API for lesson planning, notes, and quizzes. The API sends approved excerpts and the question to OpenAI. For notes, it also sends the lesson’s narration when captions are available. |

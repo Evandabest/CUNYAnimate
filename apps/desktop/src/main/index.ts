@@ -174,9 +174,11 @@ void app.whenReady().then(async () => {
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;
   });
 
-  app.on('activate', () => {
-    if (!mainWindow) void openDesktop().catch(fail);
-  });
+  if (!smoke && !brightspaceSmoke && !browsingSmoke) {
+    app.on('activate', () => {
+      if (!mainWindow) void openDesktop().catch(fail);
+    });
+  }
   await openDesktop();
 }).catch(fail);
 

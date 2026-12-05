@@ -10,6 +10,7 @@ from ..ca204.storyboard import (
     FrozenStoryboard, MAX_NARRATION_CHARS, MAX_SCENES, OutputBudget, validate_and_freeze,
 )
 from .audio import Voice, synthesize_scene, write_pcm
+from .hyperframes import HyperFramesRenderer
 from .limits import WorkerLimits, check_storage, stage_checkpoint
 from .timeline import make_inputs
 from .toolkit import ToolkitRenderer
@@ -93,8 +94,9 @@ def render_storyboard(
         check_workspace()
         progress("rendering")
         render_started = monotonic()
-        if isinstance(renderer, ToolkitRenderer):
-            render_checkpoint = stage_checkpoint(checkpoint, limits.render_seconds, "Toolkit render")
+        if isinstance(renderer, (ToolkitRenderer, HyperFramesRenderer)):
+            renderer_checkpoint = checkpoint if isinstance(renderer, ToolkitRenderer) else check_workspace
+            render_checkpoint = stage_checkpoint(renderer_checkpoint, limits.render_seconds, "Lesson render")
             renderer.render(workspace, render_checkpoint, limits=limits)
         else:
             render_checkpoint = stage_checkpoint(check_workspace, limits.render_seconds, "Toolkit render")
