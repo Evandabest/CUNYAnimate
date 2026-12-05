@@ -55,7 +55,7 @@ Pass only the local token to Electron. If you change the API port, set `CUNYANIM
 | `CUNYANIMATE_RENDERER=frames\|toolkit` | `frames` uses headless Chrome and FFmpeg. For `toolkit`, follow the [pinned toolkit setup](services/generation/ca304/README.md#local-fixture) and set `CUNYANIMATE_TOOLKIT` to that checkout. |
 | `CUNYANIMATE_BROWSER` | Path to the Chrome or Chromium executable if Chrome is installed outside its standard macOS location. |
 | `CUNYANIMATE_LESSONS_DIR` | Optional directory for copies of completed lesson media and metadata. The example uses the repo's gitignored `lessons/` folder. The in-app library uses the API's app-data directory. |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | Used by the API for lesson planning, notes, and quizzes. Approved excerpts and question or lesson context go to OpenAI for generation. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Used by the API for lesson planning, notes, and quizzes. The API sends approved excerpts and the question to OpenAI. For notes, it also sends the lesson’s narration when captions are available. |
 | `CUNYANIMATE_TECTONIC` | Optional override for the Tectonic executable path. |
 | `TECTONIC_CACHE_DIR` | Optional package cache override. Defaults to `~/Library/Caches/TectonicProject.Tectonic` on macOS. |
 

@@ -66,6 +66,15 @@ def test_quiz_has_five_questions_with_one_valid_answer():
             writer(reply(bad))[0].write("quiz", EVIDENCE)
 
 
+def test_notes_use_narration_with_approved_excerpts():
+    study, payloads = writer(reply(notes()))
+    narration = "Push 1, then 2, and pop the last value."
+    study.write("notes", EVIDENCE, narration=narration)
+    sent = json.loads(payloads[0]["input"])
+    assert sent["narration"] == narration
+    assert sent["excerpts"]
+
+
 def test_uncited_notes_and_provider_errors_are_rejected():
     with pytest.raises(StudyFailure, match="study_invalid"):
         writer(reply(notes("src_made_up")))[0].write("notes", EVIDENCE)

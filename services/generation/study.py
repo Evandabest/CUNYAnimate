@@ -1,8 +1,7 @@
-"""CA-712: study notes and a quiz for one lesson, from that lesson's approved excerpts only.
+"""CA-712: notes and quizzes grounded in a lesson's approved excerpts.
 
-Only the student's question and the approved excerpt text go to OpenAI. Every key point, the
-worked example and every quiz question must cite one of those excerpts; anything else is
-rejected. Errors leave as fixed codes, never provider text.
+Notes also use the lesson's rendered narration when available. Every key point, the worked
+example and every quiz question must cite an approved excerpt. Errors leave as fixed codes.
 """
 
 from __future__ import annotations
@@ -69,7 +68,9 @@ _SHARED = (
 
 INSTRUCTIONS = {
     "notes": _SHARED + (
-        " Write study notes that answer the student's question: a short title, a two or three sentence "
+        " If narration is provided, follow the lesson's sequence and use its terminology and examples "
+        "where supported by the excerpts. Write study notes that answer the student's question: "
+        "a short title, a two or three sentence "
         "summary, 3 to 8 key points (one idea each, at most two sentences), and one worked example taken "
         "from the excerpts with numbered steps and its answer. Check every step of the example. "
         "Also write latex_body: the same notes as the body of a LaTeX article (no preamble, no "
@@ -182,7 +183,7 @@ class StudyWriter:
             return None
         return cls(model, OpenAIResponsesClient(key, timeout_seconds=180.0), typesetter=Typesetter.from_env(env))
 
-    def write(self, kind: str, approved_evidence: dict) -> tuple[dict, bytes | None]:
+    def write(self, kind: str, approved_evidence: dict, *, narration: str = "") -> tuple[dict, bytes | None]:
         """(stored content, typeset PDF or None). Notes carry "latex": the .tex source, or None."""
         if kind not in KINDS:
             raise StudyFailure("study_invalid")
@@ -190,10 +191,13 @@ class StudyWriter:
         if not isinstance(prepared, tuple):
             raise StudyFailure("study_invalid")
         excerpts, sources = prepared
+        study_input = {"question": approved_evidence["question"], "excerpts": excerpts}
+        if kind == "notes" and narration:
+            study_input["narration"] = narration
         payload = {
             "model": self.model,
             "instructions": INSTRUCTIONS[kind],
-            "input": canonical_json({"question": approved_evidence["question"], "excerpts": excerpts}).decode("ascii"),
+            "input": canonical_json(study_input).decode("ascii"),
             "store": False,
             "max_output_tokens": self.max_output_tokens,
             "text": {"format": {"type": "json_schema", "name": f"lesson_{kind}_v2", "strict": True,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from html import unescape
 import json
 import sqlite3
 import sys
@@ -10,12 +11,14 @@ import threading
 
 from .config import AppConfig
 from .errors import ServiceError
+from .library import Library
 
 KINDS = ("notes", "quiz")
+MAX_CAPTION_CHARS = 32_000
 
 _FAILURES = {
     "study_timeout": (504, "Writing took too long. Try again."),
-    "study_throttled": (503, "The writing service is busy. Try again in a minute."),
+    "study_throttled": (503, "The writing service is busy. Try again later."),
     "study_credentials": (503, "The writing service is not set up. Check the OpenAI settings."),
     "study_refused": (502, "The writing service declined this lesson."),
     "study_invalid": (502, "The result did not match the lesson's sources. Try again."),
@@ -28,8 +31,9 @@ def _not_found() -> ServiceError:
 
 
 class StudyMaterials:
-    def __init__(self, config: AppConfig, writer=None) -> None:
+    def __init__(self, config: AppConfig, library: Library, writer=None) -> None:
         self.config = config
+        self.library = library
         self.writer = writer
         self._busy: set[tuple[str, str]] = set()
         self._lock = threading.Lock()
@@ -47,6 +51,25 @@ class StudyMaterials:
         if row is None:
             raise _not_found()
         return json.loads(row[0])
+
+    def _narration(self, account_id: str, video_id: str) -> str:
+        """Read the lesson's spoken script from its published caption cues."""
+        try:
+            path, _ = self.library.media_file(account_id, video_id, "captions")
+            with path.open(encoding="utf-8-sig") as captions:
+                content = captions.read(MAX_CAPTION_CHARS + 1)
+        except (ServiceError, OSError, UnicodeError):
+            return ""
+        if len(content) > MAX_CAPTION_CHARS:
+            content = content.rsplit("\n\n", 1)[0]
+
+        cues = []
+        for block in content.strip().split("\n\n"):
+            lines = block.splitlines()
+            timing = next((index for index, line in enumerate(lines[:2]) if " --> " in line), None)
+            if timing is not None:
+                cues.append(unescape(" ".join(lines[timing + 1:])))
+        return " ".join(cues).strip()
 
     def get(self, account_id: str, video_id: str, kind: str) -> dict:
         if kind not in KINDS:
@@ -98,7 +121,8 @@ class StudyMaterials:
             self._busy.add(key)
         try:
             try:
-                result = self.writer.write(kind, evidence)
+                narration = self._narration(account_id, video_id) if kind == "notes" else ""
+                result = self.writer.write(kind, evidence, narration=narration)
                 content, pdf = result if isinstance(result, tuple) else (result, None)
             except Exception as failure:  # the writer's StudyFailure carries a fixed code; anything else is study_failed
                 code = getattr(failure, "code", None)

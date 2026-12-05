@@ -160,10 +160,15 @@ main { padding-block: clamp(1.5rem, 4vw, 2.5rem) 3rem; }
 .submission p { margin: 0.3rem 0 0; }
 .source-preview { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .source-preview h3 { margin: 0 0 0.75rem; }
-.source-preview ol { margin: 0 0 1rem; padding-inline-start: 1.4rem; }
-.source-preview li + li { margin-top: 0.9rem; }
-.source-preview blockquote { margin: 0.35rem 0 0.5rem; padding: 0.15rem 0 0.15rem 0.85rem; border-inline-start: 3px solid var(--line-strong);
+.source-preview ol { list-style: none; max-inline-size: 52rem; margin: 0 0 1rem; padding: 0; border-block-start: 1px solid var(--line); }
+.source-preview li { border-block-end: 1px solid var(--line); }
+.source-preview summary { min-block-size: 44px; padding: 0.65rem 0.5rem; cursor: pointer; overflow-wrap: anywhere; }
+.source-preview summary:hover { background: var(--tint); }
+.source-preview summary::marker { color: var(--cuny-blue); }
+.source-preview summary .hint { display: inline-block; margin-inline-start: 0.6rem; white-space: nowrap; }
+.source-preview blockquote { max-inline-size: 70ch; margin: 0; padding: 0.35rem 0.75rem 0.75rem 1.5rem;
   white-space: pre-wrap; overflow-wrap: anywhere; }
+.source-preview details > .link-button { margin: 0 0.75rem 0.85rem 1.5rem; }
 .job-progress { display: flex; align-items: center; gap: 0.75rem; margin-block: 0.4rem 0.75rem; max-width: 40rem; }
 .job-progress progress { flex: 1; height: 0.6rem; accent-color: var(--cuny-blue); }
 .job-progress span { min-width: 3ch; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -196,21 +201,27 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .rename-lesson input { flex: 1 1 14rem; width: auto; }
 .rename-lesson p { flex-basis: 100%; margin: 0; }
 .lesson-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-@media (min-width: 62rem) { .lesson-view:has(.lesson-sources) { grid-template-columns: minmax(0, 2.3fr) minmax(15rem, 1fr); } }
 .lesson-player { margin: 0; }
 .lesson-player video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 8px solid var(--chalk); border-radius: var(--r-md); background: var(--chalk); }
 .lesson-player figcaption { margin-top: 0.45rem; }
 .lesson-prompt { margin-top: 0.5rem; }
 .lesson-prompt summary { cursor: pointer; font-weight: 600; color: var(--cuny-blue); }
 .lesson-prompt p { margin-top: 0.4rem; white-space: pre-wrap; }
-.lesson-sources { padding: 0.9rem 1rem; align-self: start; }
+.lesson-sources { display: flex; flex-direction: column; padding: 0.9rem 1rem; }
 .lesson-sources h3 { margin: 0 0 0.5rem; }
-.lesson-sources ol { list-style: none; margin: 0; padding: 0; }
+.lesson-sources > ol { list-style: none; margin: 0; padding: 0 0.25rem 0 0; min-block-size: 0; max-block-size: 18rem;
+  overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
 .lesson-sources > ol > li { padding: 0.5rem 0.6rem; border-radius: var(--r-sm); border-inline-start: 3px solid transparent; }
 .lesson-sources > ol > li + li { margin-top: 0.2rem; }
 .lesson-sources > ol > li.current { background: var(--tint); border-inline-start-color: var(--cuny-blue); }
 .lesson-sources ul { list-style: none; margin: 0.25rem 0 0; padding: 0; font-size: 0.9rem; }
-.lesson-sources ul li { display: flex; flex-wrap: wrap; gap: 0.15rem 0.7rem; align-items: baseline; padding-block: 0.15rem; }
+.lesson-sources ul li { display: flex; flex-wrap: wrap; gap: 0.15rem 0.7rem; align-items: baseline; padding-block: 0.15rem;
+  overflow-wrap: anywhere; }
+@media (min-width: 62rem) {
+  .lesson-view:has(.lesson-sources) { grid-template-columns: minmax(0, 2.3fr) minmax(15rem, 1fr); }
+  .lesson-sources { contain: size; }
+  .lesson-sources > ol { max-block-size: none; }
+}
 
 /* PDFs. */
 .pdf-pane { grid-column: 1 / -1; overflow: hidden; }

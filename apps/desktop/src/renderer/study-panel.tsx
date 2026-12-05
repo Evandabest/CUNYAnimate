@@ -56,7 +56,6 @@ export function StudyPanel({ videoId, desktop, sourceName, openPage }: {
   }
 
   const state = states[kind];
-  const noun = kind === 'notes' ? 'notes' : 'a quiz';
   return (
     <section className="study" aria-label="Study this lesson">
       <div role="tablist" aria-label="Study material" className="tabs">
@@ -79,7 +78,7 @@ export function StudyPanel({ videoId, desktop, sourceName, openPage }: {
           </div>
         )}
         {state.status === 'writing' && (
-          <p role="status" className="study-writing"><span className="spinner" aria-hidden="true" />{kind === 'notes' ? 'Writing and typesetting notes from this lesson’s sources. This takes up to a minute or two.' : `Writing ${noun} from this lesson’s sources. This takes about half a minute.`}</p>
+          <p role="status" className="study-writing"><span className="spinner" aria-hidden="true" />{kind === 'notes' ? 'Writing and typesetting notes…' : 'Writing a quiz…'}</p>
         )}
         {state.status === 'error' && (
           <div className="study-empty">

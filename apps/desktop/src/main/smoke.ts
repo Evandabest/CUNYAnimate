@@ -129,7 +129,13 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
       assert.deepEqual(requests, [{ courseId: '910001', question: 'How does a stack work?' }]);
       await text('.source-preview', 'PDF page 3');
       await tab();
-      assert.equal(await run('document.activeElement.textContent'), 'Open lecture.pdf in Brightspace');
+      assert.equal(await run('document.activeElement.tagName'), 'SUMMARY');
+      assert.equal(await run('document.activeElement.parentElement.open'), true);
+      await space();
+      assert.equal(await run('document.activeElement.parentElement.open'), false);
+      await space();
+      await tab();
+      assert.equal(await run('document.activeElement.getAttribute("aria-label")'), 'Open lecture.pdf in Brightspace');
       await space();
       await tab();
       await space();

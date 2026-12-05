@@ -301,7 +301,7 @@ def create_app(config: AppConfig, *, worker=None, study_writer=None, start_worke
     def rename_video(video_id: str):
         return jsonify(manager.library.rename(scoped_account(), video_id, request.get_json(silent=True)))
 
-    study = StudyMaterials(config, study_writer)
+    study = StudyMaterials(config, manager.library, study_writer)
 
     @app.get("/v1/videos/<video_id>/study/notes/pdf")
     @require_token

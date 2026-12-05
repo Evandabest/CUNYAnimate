@@ -591,18 +591,24 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, draft, docume
         )}
       </div>
       {preview && (
-        <section className="source-preview" aria-labelledby="sources-heading">
+        <section key={preview.previewId} className="source-preview" aria-labelledby="sources-heading">
           <h3 id="sources-heading">Source passages</h3>
           <ol>
             {preview.excerpts.map((source, index) => (
               <li key={`${source.documentId}:${source.sourceRevision}:${source.page}:${index}`}>
-                <p><strong>{source.title}</strong> · PDF page {source.page}</p>
-                <blockquote>{source.text}</blockquote>
-                {source.hasSourceLink && (
-                  <button type="button" className="secondary" onClick={() => void openSource(preview.previewId, source.documentId)}>
-                    Open {source.title} in Brightspace
-                  </button>
-                )}
+                <details open={index === 0}>
+                  <summary>
+                    <strong>{source.title}</strong>
+                    <span className="hint">PDF page {source.page}</span>
+                  </summary>
+                  <blockquote>{source.text}</blockquote>
+                  {source.hasSourceLink && (
+                    <button type="button" className="link-button" aria-label={`Open ${source.title} in Brightspace`}
+                      onClick={() => void openSource(preview.previewId, source.documentId)}>
+                      Open in Brightspace
+                    </button>
+                  )}
+                </details>
               </li>
             ))}
           </ol>

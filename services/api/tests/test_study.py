@@ -22,8 +22,8 @@ class Writer:
     def __init__(self, result=NOTES, fail=None, gate=None):
         self.calls, self.result, self.fail, self.gate = [], result, fail, gate
 
-    def write(self, kind, evidence):
-        self.calls.append((kind, evidence["question"], [e["text"] for e in evidence["excerpts"]]))
+    def write(self, kind, evidence, *, narration=""):
+        self.calls.append((kind, evidence["question"], [e["text"] for e in evidence["excerpts"]], narration))
         if self.gate:
             self.gate.wait(5)
         if self.fail:
@@ -46,18 +46,21 @@ def ask(client, video_id, kind="notes", scope="scope-1"):
     return client.post(f"/v1/videos/{video_id}/study", headers=hdr(scope), json={"contract_version": "1.0.0", "kind": kind})
 
 
-def test_notes_use_only_the_lessons_evidence_and_are_stored(config):
+def test_notes_use_lesson_evidence_and_captions_and_are_stored(config):
     writer = Writer()
     _, client, manager, video_id = lesson(config, writer)
     try:
         assert client.get(f"/v1/videos/{video_id}/study/notes", headers=hdr()).get_json()["error"]["code"] == "study_not_written"
         written = ask(client, video_id)
         assert written.status_code == 200 and written.get_json()["content"] == NOTES
-        [(kind, question, texts)] = writer.calls
-        assert kind == "notes" and question and texts  # the approved snapshot, nothing else
+        [(kind, question, texts, narration)] = writer.calls
+        assert kind == "notes" and question and texts
+        assert narration == "Placeholder."
         stored = client.get(f"/v1/videos/{video_id}/study/notes", headers=hdr()).get_json()
         assert stored["content"] == NOTES and stored["kind"] == "notes"
         assert len(writer.calls) == 1  # reads never call the writer
+        assert ask(client, video_id, kind="quiz").status_code == 200
+        assert writer.calls[-1][3] == ""
     finally:
         manager.shutdown()
 

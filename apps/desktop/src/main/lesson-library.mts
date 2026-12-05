@@ -93,7 +93,7 @@ const STUDY_MESSAGES: Record<string, string> = {
   study_unavailable: 'Notes and quizzes need the OpenAI settings in the local service.',
   study_in_progress: 'Already writing this. It will appear in a moment.',
   study_timeout: 'Writing took too long. Try again.',
-  study_throttled: 'The writing service is busy. Try again in a minute.',
+  study_throttled: 'The writing service is busy. Try again later.',
   study_credentials: 'The writing service is not set up. Check the OpenAI settings.',
   study_invalid: 'The result did not match the lesson\'s sources. Try again.',
   study_refused: 'The writing service declined this lesson.',
