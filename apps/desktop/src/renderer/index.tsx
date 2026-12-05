@@ -114,6 +114,12 @@ function Desktop({ desktop }: { desktop: DesktopApi }) {
   );
 }
 
+type CourseView = 'current' | 'archived' | 'all';
+
+function visibleCourses(items: Course[], view: CourseView) {
+  return view === 'all' ? items : items.filter(course => course.status === view);
+}
+
 function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   const [courses, setCourses] = useState<LoadState<Course>>({ status: 'loading' });
   const [selectedCourse, setSelectedCourse] = useState<Course>();
@@ -121,6 +127,11 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   const [clearingCache, setClearingCache] = useState(false);
   const [cacheStatus, setCacheStatus] = useState<{ message: string; error?: true }>();
   const [lessonsVersion, setLessonsVersion] = useState(0);
+  const [courseView, setCourseView] = useState<CourseView>(() => {
+    const saved = sessionStorage.getItem('course-view');
+    return saved === 'archived' || saved === 'all' ? saved : 'current';
+  });
+  useEffect(() => { sessionStorage.setItem('course-view', courseView); }, [courseView]);
   const lessonReady = useCallback(() => setLessonsVersion(value => value + 1), []);
   const courseTitle = useCallback((courseId: string) =>
     courses.status === 'ready' ? courses.items.find(course => course.courseId === courseId)?.title : undefined, [courses]);
@@ -165,12 +176,27 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
             <button className="secondary" onClick={() => { setCourses({ status: 'loading' }); setAttempt(attempt + 1); }}>Retry courses</button>
           </>
         )}
+        {courses.status === 'ready' && courses.items.length > 0 && (
+          <div className="course-filter">
+            <label htmlFor="course-filter">Show</label>
+            <select id="course-filter" value={courseView} onChange={(event) => setCourseView(event.target.value as CourseView)}>
+              <option value="current">Current courses ({courses.items.filter(course => course.status === 'current').length})</option>
+              <option value="archived">Archived courses ({courses.items.filter(course => course.status === 'archived').length})</option>
+              <option value="all">All courses ({courses.items.length})</option>
+            </select>
+          </div>
+        )}
         {courses.status === 'ready' && (courses.items.length === 0 ? (
           <p role="status">This account has no courses.</p>
+        ) : visibleCourses(courses.items, courseView).length === 0 ? (
+          <>
+            <p role="status">{courseView === 'current' ? 'No current courses.' : 'No archived courses.'}</p>
+            <button className="secondary" onClick={() => setCourseView('all')}>Show all courses</button>
+          </>
         ) : (
           <fieldset>
             <legend className="visually-hidden">Choose a course</legend>
-            {courses.items.map((course) => (
+            {visibleCourses(courses.items, courseView).map((course) => (
               <label key={course.courseId} className="course-option">
                 <input type="radio" name="course" value={course.courseId} disabled={!course.canAccess}
                   checked={selectedCourse?.courseId === course.courseId} onChange={() => setSelectedCourse(course)} />

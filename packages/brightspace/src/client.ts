@@ -38,7 +38,27 @@ type Course = {
   code: string | null;
   sourceUrl: string | null;
   canAccess: boolean;
+  /** CA-706: current-term courses are shown by default; archived ones on request. */
+  status: 'current' | 'archived';
 };
+
+// CUNY course names start with the term, e.g. "2026 FA [1] CSC 30400 ...". End of each term, as month (0-based) and day.
+const TERM_ENDS: Record<string, [number, number]> = { WI: [0, 31], SP: [4, 31], SU: [7, 31], FA: [11, 31] };
+const TERM_GRACE_DAYS = 21;
+
+/** Classify an enrollment as current or archived from Brightspace's access dates and, failing those, the CUNY term in its name. */
+export function courseStatus(access: Record<string, unknown>, name: string, now = Date.now()): 'current' | 'archived' {
+  if (access.IsActive === false) return 'archived';
+  const end = typeof access.EndDate === 'string' ? Date.parse(access.EndDate) : NaN;
+  if (!Number.isNaN(end)) return end < now ? 'archived' : 'current';
+  const term = /^\s*(\d{4})\s+(WI|SP|SU|FA)\b/i.exec(name);
+  if (term) {
+    const [month, day] = TERM_ENDS[term[2].toUpperCase()];
+    const ends = Date.UTC(Number(term[1]), month, day) + TERM_GRACE_DAYS * 86_400_000;
+    if (ends < now) return 'archived';
+  }
+  return 'current';
+}
 
 type Document = {
   courseId: string;
@@ -337,6 +357,7 @@ export class BrightspaceClient<S> {
         courses.push({
           courseId: id(org.Id), title: title(org.Name), code: typeof org.Code === 'string' ? org.Code : null,
           sourceUrl: this.sourceUrl(org.HomeUrl), canAccess: access.CanAccess,
+          status: courseStatus(access, typeof org.Name === 'string' ? org.Name : ''),
         });
       }
       const paging = object(body.PagingInfo);

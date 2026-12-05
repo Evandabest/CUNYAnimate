@@ -18,6 +18,7 @@ export interface Course {
   code: string | null;
   sourceUrl: string | null;
   canAccess: boolean;
+  status: 'current' | 'archived';
 }
 
 export interface CourseDocument {

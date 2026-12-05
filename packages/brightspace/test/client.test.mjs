@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { BrightspaceClient } from '@cunyanimate/brightspace';
+import { BrightspaceClient, courseStatus } from '@cunyanimate/brightspace';
 
 const fixture = JSON.parse(readFileSync(new URL(
   '../../../docs/implementation/wave-01-foundation/fixtures/ca-102/responses.json', import.meta.url,
@@ -85,7 +85,9 @@ test('restores account-bound state, loads all pages, and clears the session on l
   const h = harness();
   const client = await connected(h);
   h.queue(...pages.exchanges);
-  assert.deepEqual(await client.listCourses(), pages.expected.courses);
+  const listed = await client.listCourses();
+  assert.deepEqual(listed.map(({ status, ...course }) => course), pages.expected.courses);
+  assert.ok(listed.every(course => course.status === 'current'));
   h.assertDrained();
 
   const restored = h.client();
@@ -314,4 +316,16 @@ test('rotated cookies reported by the session are saved', async () => {
   // The sign-in is saved only once it is confirmed, and with the rotated cookies, never the stale ones.
   assert.deepEqual(saves.map(save => save.cookies[0]), ['a=2']);
   await client.disconnect();
+});
+
+test('courses are archived when inactive, ended, or from a past CUNY term', () => {
+  const now = Date.parse('2026-12-04T12:00:00Z');
+  assert.equal(courseStatus({ CanAccess: true }, 'Synthetic Automata', now), 'current');
+  assert.equal(courseStatus({ IsActive: false }, '2026 FA CSC 30400', now), 'archived');
+  assert.equal(courseStatus({ EndDate: '2026-05-30T00:00:00Z' }, 'Anything', now), 'archived');
+  assert.equal(courseStatus({ EndDate: '2027-01-20T00:00:00Z' }, '2025 SP old name', now), 'current');
+  assert.equal(courseStatus({}, '2026 FA [1] CSC 30400 D [19247] Intro to Theoretical Comp Sci', now), 'current');
+  assert.equal(courseStatus({}, '2026 SU [1] MATH 20100', now), 'archived');
+  assert.equal(courseStatus({}, '2025 FA [1] CSC 10300', now), 'archived');
+  assert.equal(courseStatus({}, '2025 FA [1] CSC 10300', Date.parse('2026-01-10T00:00:00Z')), 'current');
 });

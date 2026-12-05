@@ -83,6 +83,8 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
       await waitFor(`document.querySelector('input[name=course]')`, 'courses after keyboard connection');
       assert.equal(await run('document.activeElement.tagName'), 'H1');
       await tab();
+      assert.equal(await run('document.activeElement.id'), 'course-filter');
+      await tab();
       await space();
       await waitFor(`document.querySelector('#lecture:enabled')`, 'lecture materials');
       const unsupported = await run(`document.querySelector('#lecture option[value=slides-pptx]').disabled`);
@@ -144,6 +146,18 @@ export async function checkFixtureScreen(contents: WebContents, scenario: string
     await text('.courses [role=alert]', 'Could not load your courses');
     await button('Retry courses');
   }
+
+  // CA-706: the course filter hides archived courses by default and switches the list.
+  const showCourses = (view: string) => run(`(() => {
+    const select = document.querySelector('#course-filter');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '${view}');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(`document.querySelector('#course-filter')`, 'the course filter');
+  await showCourses('archived');
+  await text('.courses [role=status]', 'No archived courses.');
+  await showCourses('current');
+  await waitFor(`document.querySelector('input[name=course]')`, 'current courses again');
 
   await course('910001');
   if (scenario === 'slow-documents') {

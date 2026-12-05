@@ -101,3 +101,5 @@ button.danger { background: #a62f28; }
 .lesson-pick { display: grid; gap: 0.15rem; flex: 1 1 16rem; text-align: start; background: transparent; color: inherit; font-weight: 400; }
 .lesson-pick strong { color: var(--navy); }
 .lesson-confirm { display: flex; gap: 0.5rem; }
+.course-filter { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+.course-filter select { flex: 1; min-width: 0; }
