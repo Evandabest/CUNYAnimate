@@ -144,6 +144,8 @@ export interface LessonLibraryAdapter {
   renameLesson(videoId: string, title: string): Promise<WorkspaceResult<LessonVideo>>;
   getLesson(videoId: string): Promise<WorkspaceResult<LessonDetail>>;
   openLessonSource(videoId: string, documentId: string): Promise<WorkspaceResult<null>>;
+  /** CA-711: a lecture PDF's bytes for the in-app viewer (the window shows them from a blob URL). */
+  readLecturePdf(courseId: string, documentId: string): Promise<WorkspaceResult<Uint8Array>>;
 }
 
 export const lessonLibraryChannels = {
@@ -152,6 +154,7 @@ export const lessonLibraryChannels = {
   renameLesson: 'workspace:rename-lesson',
   getLesson: 'workspace:get-lesson',
   openLessonSource: 'workspace:open-lesson-source',
+  readLecturePdf: 'workspace:read-lecture-pdf',
 } satisfies Record<keyof LessonLibraryAdapter, string>;
 
 /** App-origin URL the window plays a lesson from; main proxies it to the local service. */

@@ -11,7 +11,42 @@ function formatDate(iso: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
+export type PlayerApi = Pick<LessonLibraryAdapter, 'getLesson' | 'openLessonSource' | 'readLecturePdf'> & Pick<CourseWorkspaceAdapter, 'listDocuments'>;
+
+/** CA-711: a lecture PDF in Chromium's viewer, opened at the cited page. */
+export function PdfPane({ courseId, documentId, page, title, read, onClose, onOpenBrightspace }: {
+  courseId: string; documentId: string; page: number; title: string;
+  read: PlayerApi['readLecturePdf'];
+  onClose: () => void; onOpenBrightspace?: () => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [file, setFile] = useState<{ status: 'loading' } | { status: 'ready'; url: string } | { status: 'error'; message: string }>({ status: 'loading' });
+  useEffect(() => { heading.current?.focus(); }, [documentId, page]);
+  useEffect(() => {
+    let live = true;
+    let url: string | undefined;
+    setFile({ status: 'loading' });
+    void read(courseId, documentId).then(result => {
+      if (!live) return;
+      if (!result.ok) { setFile({ status: 'error', message: result.error.message }); return; }
+      url = URL.createObjectURL(new Blob([new Uint8Array(result.value)], { type: 'application/pdf' }));
+      setFile({ status: 'ready', url });
+    }).catch(() => { if (live) setFile({ status: 'error', message: 'Could not open this PDF.' }); });
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [read, courseId, documentId]);
+  return (
+    <section className="pdf-pane" aria-labelledby="pdf-heading" aria-busy={file.status === 'loading'}>
+      <div className="pdf-pane-bar">
+        <h3 id="pdf-heading" ref={heading} tabIndex={-1}>{title} · Page {page}</h3>
+        {onOpenBrightspace && <button type="button" className="secondary" onClick={onOpenBrightspace}>Open in Brightspace</button>}
+        <button type="button" className="secondary" onClick={onClose}>Close PDF</button>
+      </div>
+      {file.status === 'loading' && <p className="pdf-status" role="status">Opening the PDF…</p>}
+      {file.status === 'error' && <p className="pdf-status" role="alert">{file.message}</p>}
+      {file.status === 'ready' && <iframe key={`${file.url}#${page}`} title={`${title}, page ${page}`} src={`${file.url}#page=${page}`} />}
+    </section>
+  );
+}
 
 /** The scene playing at time t: the last scene that has started. */
 export function sceneAt(scenes: LessonScene[], t: number) {
@@ -29,8 +64,10 @@ export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
   const [current, setCurrent] = useState(-1);
   const [feedback, setFeedback] = useState('');
+  const [pdf, setPdf] = useState<{ documentId: string; page: number; hasLink: boolean }>();
 
   useEffect(() => {
+    setPdf(undefined);
     if (!desktop) return;
     let live = true;
     setDetail(undefined);
@@ -92,6 +129,8 @@ export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
                   {scene.sources.map(source => (
                     <li key={`${source.documentId}:${source.page}`}>
                       <span>{sourceName(source.documentId)} · Page {source.page}</span>
+                      <button type="button" className="link-button" onClick={() => setPdf(source)}
+                        aria-label={`Open ${sourceName(source.documentId)} at page ${source.page}`}>Open page</button>
                       {source.hasLink && (
                         <button type="button" className="link-button" onClick={() => void openSource(source.documentId)}
                           aria-label={`Open ${sourceName(source.documentId)} in Brightspace`}>Open in Brightspace</button>
@@ -104,6 +143,12 @@ export function LessonPlayer({ lesson, label, desktop, refreshKey = 0 }: {
           </ol>
           {feedback && <p role="alert">{feedback}</p>}
         </aside>
+      )}
+      {pdf && (
+        <PdfPane courseId={lesson.courseId} documentId={pdf.documentId} page={pdf.page} title={sourceName(pdf.documentId)}
+          read={desktop!.readLecturePdf}
+          onClose={() => setPdf(undefined)}
+          onOpenBrightspace={pdf.hasLink ? () => void openSource(pdf.documentId) : undefined} />
       )}
     </div>
   );

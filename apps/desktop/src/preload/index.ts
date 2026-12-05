@@ -24,6 +24,7 @@ const desktop: DesktopApi = {
   renameLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.renameLesson, ...args),
   getLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.getLesson, ...args),
   openLessonSource: (...args) => ipcRenderer.invoke(lessonLibraryChannels.openLessonSource, ...args),
+  readLecturePdf: (...args) => ipcRenderer.invoke(lessonLibraryChannels.readLecturePdf, ...args),
 };
 
 contextBridge.exposeInMainWorld('desktop', desktop);

@@ -69,4 +69,5 @@ export function registerWorkspaceHandlers(workspace: CourseWorkspaceAdapter, rev
   handle(lessonLibraryChannels.renameLesson, renameArgs, lessons.renameLesson);
   handle(lessonLibraryChannels.getLesson, idArgs, lessons.getLesson);
   handle(lessonLibraryChannels.openLessonSource, sourceArgs, lessons.openLessonSource);
+  handle(lessonLibraryChannels.readLecturePdf, sourceArgs, lessons.readLecturePdf);
 }

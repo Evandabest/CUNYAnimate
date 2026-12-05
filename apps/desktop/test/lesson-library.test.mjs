@@ -89,3 +89,16 @@ test('lesson detail maps timed scenes and opens only Brightspace links it cites 
   assert.equal((await library.openLessonSource('vid-1', 'doc-9')).error.code, 'source_link_unavailable');
   assert.deepEqual(opened, ['https://brightspace.example.edu/d2l/le/content/1/viewContent/doc-1/View']);
 });
+
+test('readLecturePdf returns bytes or a plain message (CA-711)', async () => {
+  const bytes = new Uint8Array([37, 80, 68, 70]);
+  const ok = createLessonLibrary(sources, createLocalIngestionClient('http://127.0.0.1:8750', 'token', async () => new Response('{}')), {
+    readPdf: async () => bytes,
+  });
+  assert.deepEqual((await ok.readLecturePdf('101', 'doc-1')).value, bytes);
+  const broken = createLessonLibrary(sources, undefined, { readPdf: async () => { throw new Error('secret detail'); } });
+  const failed = await broken.readLecturePdf('101', 'doc-1');
+  assert.equal(failed.error.code, 'pdf_unavailable');
+  assert.doesNotMatch(failed.error.message, /secret/);
+  assert.equal((await createLessonLibrary().readLecturePdf('101', 'doc-1')).error.code, 'pdf_unavailable');
+});

@@ -64,6 +64,7 @@ export function createLessonLibrary(sources?: Sources, service?: LocalApi, optio
   /** Opens a Brightspace page; only links on this origin are opened. */
   openExternal?: (url: string) => Promise<void>;
   origin?: string;
+  readPdf?: (courseId: string, documentId: string) => Promise<Uint8Array>;
 } = {}): LessonLibraryAdapter & {
   media(videoId: string, kind: 'video' | 'captions', range: string | null): Promise<Response>;
 } {
@@ -114,6 +115,14 @@ export function createLessonLibrary(sources?: Sources, service?: LocalApi, optio
         return failure(error);
       }
     },
+    async readLecturePdf(courseId, documentId) {
+      if (!options.readPdf) return workspaceFailure('pdf_unavailable', 'Sign in to Brightspace to open lecture PDFs.');
+      try {
+        return { ok: true as const, value: await options.readPdf(courseId, documentId) };
+      } catch {
+        return workspaceFailure('pdf_unavailable', 'Could not open this PDF. Check your Brightspace session and try again.');
+      }
+    },
     async renameLesson(videoId, title) {
       if (!sources || !service) return workspaceFailure('preview_unavailable', 'The local service is not available.');
       try {
@@ -149,6 +158,7 @@ export function createFixtureLessonLibrary(): ReturnType<typeof createLessonLibr
     async renameLesson() { return workspaceFailure('video_not_found', 'That lesson is no longer in your library.'); },
     async getLesson() { return workspaceFailure('video_not_found', 'That lesson is no longer in your library.'); },
     async openLessonSource() { return workspaceFailure('source_link_unavailable', 'This source has no Brightspace link.'); },
+    async readLecturePdf() { return workspaceFailure('pdf_unavailable', 'Sign in to Brightspace to open lecture PDFs.'); },
     async media() { return new Response(null, { status: 404 }); },
   };
 }
