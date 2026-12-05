@@ -128,10 +128,12 @@ main { padding-block: clamp(1.5rem, 4vw, 2.5rem) 3rem; }
 
 /* Home: courses listed like the Schedule of Classes. */
 .page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.course-filter { display: flex; align-items: center; gap: 0.5rem; }
-.course-filter label { color: var(--muted); font-size: 0.9rem; }
-.course-filter select { width: auto; }
+.course-toolbar { display: flex; align-items: flex-end; gap: 0.75rem; max-inline-size: 100%; }
+.course-filter { display: grid; gap: 0.4rem; min-inline-size: 0; }
+.course-filter label { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.course-filter select, .manage-menu .menu-button { color: var(--ink); border-color: var(--muted); }
+.course-filter select:hover, .manage-menu .menu-button:hover { border-color: var(--cuny-blue); background: var(--tint); }
+.manage-menu .menu-button { justify-content: space-between; gap: 0.9rem; min-block-size: 44px; min-inline-size: 7.5rem; padding-inline: 1rem; }
 .course-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
 .course-list li + li { border-top: 1px solid var(--line); }
 .course-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; grid-template-areas: 'code title count' 'code details count';
@@ -297,6 +299,8 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   .header-slot:empty { display: none; }
   .course-switcher { width: 100%; }
   .connection-status { display: none; }
+  .course-toolbar { inline-size: 100%; }
+  .course-filter { flex: 1; }
   .pdf-pane-bar h3 { scroll-margin-block-start: 8rem; }
   .course-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'code count' 'title title' 'details details'; }
 }

@@ -115,6 +115,12 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
 
   await visible('.connection-status', 'Brightspace connected');
   await visible('.courses', 'Synthetic Connector Course');
+  assert.equal(await run(`document.querySelector('#course-filter').labels[0].textContent`), 'Course status');
+  await click('.manage-menu .menu-button');
+  await visible('.manage-menu .menu-list:not([hidden])', 'Refresh courses');
+  await run(`document.querySelector('.manage-menu .menu-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await until(() => run(`document.activeElement === document.querySelector('.manage-menu .menu-button') &&
+    document.activeElement.getAttribute('aria-expanded') === 'false'`), 'closed Manage menu with focus restored');
   assert.equal(fixture.restores, 1);
   assert.equal(fixture.signInAttempts, restore ? 0 : 2);
   assert.equal(isSaved(), true);

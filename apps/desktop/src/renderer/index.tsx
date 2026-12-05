@@ -236,14 +236,16 @@ function ConnectedWorkspace({ desktop, reconnect, headerSlot }: WorkspaceProps &
           <div className="page-head">
             <h1 id="courses-heading" tabIndex={-1}>Your courses</h1>
             {courses.status === 'ready' && ready.length > 0 && (
-              <div className="toolbar">
+              <div className="course-toolbar">
                 <div className="course-filter">
-                  <label htmlFor="course-filter">Show</label>
-                  <select id="course-filter" value={courseView} onChange={(event) => setCourseView(event.target.value as CourseView)}>
-                    <option value="current">Current courses ({ready.filter(item => item.status === 'current').length})</option>
-                    <option value="archived">Archived courses ({ready.filter(item => item.status === 'archived').length})</option>
-                    <option value="all">All courses ({ready.length})</option>
-                  </select>
+                  <label htmlFor="course-filter">Course status</label>
+                  <div className="select-control">
+                    <select id="course-filter" name="course-status" value={courseView} onChange={(event) => setCourseView(event.target.value as CourseView)}>
+                      <option value="current">Current courses ({ready.filter(item => item.status === 'current').length})</option>
+                      <option value="archived">Archived courses ({ready.filter(item => item.status === 'archived').length})</option>
+                      <option value="all">All courses ({ready.length})</option>
+                    </select>
+                  </div>
                 </div>
                 {live && (
                   <Menu label="Manage" className="manage-menu">
