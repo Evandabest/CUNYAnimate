@@ -36,7 +36,7 @@ from . import media, previews
 from .config import AppConfig
 from .db import connect
 from .errors import ServiceError
-from .library import Library
+from .library import Library, default_title
 from .scope import ScopeStore
 
 CONTRACT_VERSION = "1.0.0"
@@ -550,11 +550,12 @@ class JobManager:
                         raise _Rejected()
                     conn.execute(
                         "INSERT INTO videos (video_id, account_id, course_id, job_id, snapshot_id, "
-                        "duration_seconds, video_path, captions_path, source_path, sources_json, created_at) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        "duration_seconds, video_path, captions_path, source_path, sources_json, created_at, "
+                        "question, title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (video_id, job.account_id, job.course_id, job.job_id, job.snapshot_id,
                          manifest["duration_seconds"], base + names["video"], base + names["captions"],
-                         base + names["source_metadata"], json.dumps(sources), now),
+                         base + names["source_metadata"], json.dumps(sources), now,
+                         str(job.snapshot.get("question", "")), default_title(job.snapshot.get("question"))),
                     )
                     conn.execute(
                         "UPDATE jobs SET state = 'completed', stage = NULL, stage_detail = NULL, "

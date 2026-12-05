@@ -47,6 +47,7 @@ REQUESTS = {
     "get_video": ("GET", "/v1/videos/v-none", {}),
     "video_media": ("GET", "/v1/videos/v-none/media/video", {}),
     "delete_video": ("DELETE", "/v1/videos/v-none", {}),
+    "rename_video": ("PATCH", "/v1/videos/v-none", {"json": {"contract_version": "1.0.0", "title": "New"}}),
 }
 # Routes that read the account scope header. The others only need the bearer token (or nothing).
 SCOPED = {name for name in REQUESTS if name not in ("fixture_ping", "account_scope")}

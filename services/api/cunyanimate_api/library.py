@@ -18,8 +18,15 @@ from .errors import ServiceError
 CONTRACT_VERSION = "1.0.0"
 _COLUMNS = (
     "video_id, job_id, course_id, duration_seconds, sources_json, created_at, "
-    "video_path, captions_path"
+    "video_path, captions_path, title, question"
 )
+MAX_TITLE_CHARS = 120
+
+
+def default_title(question: str | None) -> str:
+    """A lesson's first title: its question on one line, trimmed to the title limit."""
+    text = " ".join((question or "").split()) or "Untitled lesson"
+    return text if len(text) <= MAX_TITLE_CHARS else text[: MAX_TITLE_CHARS - 1].rstrip() + "…"
 
 
 def _not_found() -> ServiceError:
@@ -27,7 +34,7 @@ def _not_found() -> ServiceError:
 
 
 def _entry(row) -> dict:
-    video_id, job_id, course_id, duration, sources_json, created_at, _video, captions = row
+    video_id, job_id, course_id, duration, sources_json, created_at, _video, captions, title, question = row
     return {
         "contract_version": CONTRACT_VERSION,
         "video_id": video_id,
@@ -35,6 +42,8 @@ def _entry(row) -> dict:
         "course_id": course_id,
         "duration_seconds": duration,
         "created_at": created_at,
+        "title": title or default_title(question),
+        "question": question or "",
         "sources": json.loads(sources_json),
         "captions_format": captions.rsplit(".", 1)[-1],
         "media": {
@@ -83,6 +92,26 @@ class Library:
 
     def get(self, account_id: str, video_id: str) -> dict:
         return _entry(self._row(account_id, video_id))
+
+    def rename(self, account_id: str, video_id: str, body: object) -> dict:
+        """CA-708: set a lesson's title. The body is exactly {contract_version, title}."""
+        if (not isinstance(body, dict) or set(body) != {"contract_version", "title"}
+                or body["contract_version"] != CONTRACT_VERSION or not isinstance(body["title"], str)):
+            raise ServiceError(400, "invalid_request", "Send a title for the lesson.")
+        title = " ".join(body["title"].split())
+        if not title or len(title) > MAX_TITLE_CHARS:
+            raise ServiceError(400, "invalid_request", f"Use a title of 1 to {MAX_TITLE_CHARS} characters.")
+        conn = self._open()
+        try:
+            changed = conn.execute(
+                "UPDATE videos SET title = ? WHERE video_id = ? AND account_id = ? AND deletion_state = 'active'",
+                (title, video_id, account_id),
+            ).rowcount
+        finally:
+            conn.close()
+        if changed != 1:
+            raise _not_found()
+        return self.get(account_id, video_id)
 
     def media_file(self, account_id: str, video_id: str, kind: str) -> tuple[Path, str]:
         """Resolve a database ID to a file inside the private media directory."""

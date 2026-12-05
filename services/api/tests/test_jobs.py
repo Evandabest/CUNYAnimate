@@ -858,3 +858,54 @@ def test_queued_job_reports_zero_progress(env):
     app, client, manager, _ = env
     job = status(client, new_job(client)).get_json()
     assert job["state"] == "queued" and job["progress"] == 0.0
+
+
+def test_lessons_keep_their_question_and_can_be_renamed(env, two_accounts):
+    # CA-708
+    app, client, manager, _ = env
+    new_job(client)
+    manager.run_one()
+    video = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]
+    assert video["question"] and video["title"] == " ".join(video["question"].split())[:120]
+
+    def rename(body, scope="scope-1"):
+        return client.patch(f"/v1/videos/{video['video_id']}", headers=hdr(scope), json=body)
+
+    renamed = rename({"contract_version": "1.0.0", "title": "  Stack   basics  "})
+    assert renamed.status_code == 200 and renamed.get_json()["title"] == "Stack basics"
+    assert client.get(f"/v1/videos/{video['video_id']}", headers=hdr()).get_json()["title"] == "Stack basics"
+    for bad in ({"contract_version": "1.0.0", "title": " "}, {"contract_version": "1.0.0", "title": "x" * 121},
+                {"title": "No version"}, {"contract_version": "1.0.0", "title": "ok", "extra": 1}, None):
+        assert rename(bad).status_code == 400, bad
+    assert rename({"contract_version": "1.0.0", "title": "Theirs"}, scope="scope-2").status_code == 404
+
+
+def test_migration_fills_questions_for_existing_lessons(tmp_path):
+    db_path = tmp_path / "old.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT)")
+    for path in sorted(dbmod.MIGRATIONS_DIR.glob("*.sql")):
+        version = int(path.name.split("_", 1)[0])
+        if version >= 6:
+            break
+        for statement in dbmod._split_statements(path.read_text()):
+            conn.execute(statement)
+        conn.execute("INSERT INTO schema_migrations VALUES (?, 'x')", (version,))
+    conn.execute("INSERT INTO evidence_snapshots VALUES ('s1','a','c','p',?, '{}', 'now')",
+                 (json.dumps({"question": "Why is a stack LIFO?"}),))
+    conn.execute("INSERT INTO jobs (job_id, account_id, course_id, preview_id, snapshot_id, state, created_at, updated_at) "
+                 "VALUES ('j1','a','c','p','s1','completed','now','now')")
+    conn.execute("INSERT INTO videos (video_id, account_id, course_id, job_id, snapshot_id, duration_seconds, video_path, "
+                 "captions_path, source_path, sources_json, created_at) VALUES ('v1','a','c','j1','s1',1,'v','c','s','[]','now')")
+    conn.commit()
+    conn.close()
+    assert dbmod.run_migrations(db_path) == LATEST_SCHEMA
+    assert query_path(db_path, "SELECT question, title FROM videos") == [("Why is a stack LIFO?", None)]
+
+
+def query_path(db_path, sql):
+    conn = sqlite3.connect(db_path)
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()

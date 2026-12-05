@@ -252,6 +252,16 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
     listVideos(account: ActiveAccount, signal: AbortSignal) {
       return request('GET', '/v1/videos', undefined, { 'X-Account-Scope': account.scopeToken }, signal);
     },
+    async renameVideo(account: ActiveAccount, videoId: string, title: string, signal: AbortSignal) {
+      const response = await fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}`, base), {
+        method: 'PATCH', body: JSON.stringify({ contract_version: contractVersion, title }),
+        headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken, 'Content-Type': 'application/json' },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]), redirect: 'error',
+      }).catch(() => { throw new LocalIngestionError('local_service_unreachable'); });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new LocalIngestionError(response.status === 404 ? 'video_not_found' : 'invalid_title');
+      return data;
+    },
     async deleteVideo(account: ActiveAccount, videoId: string, signal: AbortSignal) {
       const response = await fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}`, base), {
         method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken },

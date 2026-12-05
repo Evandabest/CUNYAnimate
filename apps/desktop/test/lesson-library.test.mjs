@@ -13,6 +13,7 @@ const video = {
 test('readLessons maps the service listing and rejects malformed entries', () => {
   assert.deepEqual(readLessons({ contract_version: '1.0.0', videos: [video] }), [{
     videoId: 'vid-1', jobId: 'job-1', courseId: 'course-1', durationSeconds: 98.3, createdAt: '2026-12-05T00:37:23+00:00', sourcePages: 2,
+    title: 'Untitled lesson', question: '',
   }]);
   assert.throws(() => readLessons({ contract_version: '1.0.0', videos: [{ ...video, video_id: '../x' }] }), LocalIngestionError);
   assert.throws(() => readLessons({ videos: [] }), LocalIngestionError);
@@ -49,4 +50,24 @@ test('list and delete report failures as workspace errors', async () => {
   status = 404;
   assert.equal((await library.deleteLesson('vid-1')).error.code, 'video_not_found');
   assert.equal((await createLessonLibrary().listLessons()).ok, false);
+});
+
+test('lessons carry their title and prompt and can be renamed (CA-708)', async () => {
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push({ method: init.method, body: init.body });
+    if (init.method === 'PATCH') {
+      const { title } = JSON.parse(init.body);
+      return new Response(JSON.stringify({ ...video, title, question: 'Why LIFO?' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ contract_version: '1.0.0', videos: [{ ...video, title: 'Stacks', question: 'Why LIFO?' }, video] }), { status: 200 });
+  };
+  const library = createLessonLibrary(sources, createLocalIngestionClient('http://127.0.0.1:8750', 'token', fetcher));
+  const [named, older] = (await library.listLessons()).value;
+  assert.equal(named.title, 'Stacks');
+  assert.equal(named.question, 'Why LIFO?');
+  assert.equal(older.title, 'Untitled lesson');
+  const renamed = await library.renameLesson('vid-1', 'Stack basics');
+  assert.equal(renamed.value.title, 'Stack basics');
+  assert.deepEqual(JSON.parse(calls.at(-1).body), { contract_version: '1.0.0', title: 'Stack basics' });
 });

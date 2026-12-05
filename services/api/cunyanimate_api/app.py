@@ -295,6 +295,11 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
         path, mimetype = manager.library.media_file(scoped_account(), video_id, kind)
         return send_file(path, mimetype=mimetype, conditional=True)
 
+    @app.patch("/v1/videos/<video_id>")
+    @require_token
+    def rename_video(video_id: str):
+        return jsonify(manager.library.rename(scoped_account(), video_id, request.get_json(silent=True)))
+
     @app.delete("/v1/videos/<video_id>")
     @require_token
     def delete_video(video_id: str):

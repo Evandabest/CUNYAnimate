@@ -119,16 +119,23 @@ export interface LessonVideo {
   durationSeconds: number;
   createdAt: string;
   sourcePages: number;
+  /** CA-708: student-editable title and the prompt that made the lesson. */
+  title: string;
+  question: string;
 }
+
+export const LESSON_TITLE_MAX_LENGTH = 120;
 
 export interface LessonLibraryAdapter {
   listLessons(): Promise<WorkspaceResult<LessonVideo[]>>;
   deleteLesson(videoId: string): Promise<WorkspaceResult<null>>;
+  renameLesson(videoId: string, title: string): Promise<WorkspaceResult<LessonVideo>>;
 }
 
 export const lessonLibraryChannels = {
   listLessons: 'workspace:list-lessons',
   deleteLesson: 'workspace:delete-lesson',
+  renameLesson: 'workspace:rename-lesson',
 } satisfies Record<keyof LessonLibraryAdapter, string>;
 
 /** App-origin URL the window plays a lesson from; main proxies it to the local service. */

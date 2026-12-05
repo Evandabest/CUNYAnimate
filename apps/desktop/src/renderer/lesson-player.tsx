@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { lessonMediaUrl, type LessonLibraryAdapter, type LessonVideo } from '../shared/desktop';
+import { useEffect, useState, type FormEvent } from 'react';
+import { LESSON_TITLE_MAX_LENGTH, lessonMediaUrl, type LessonLibraryAdapter, type LessonVideo } from '../shared/desktop';
 
 export function formatDuration(seconds: number) {
   const whole = Math.max(0, Math.round(seconds));
@@ -21,11 +21,52 @@ export function LessonPlayer({ lesson, label }: { lesson: LessonVideo; label: st
       <figcaption className="hint">
         {formatDuration(lesson.durationSeconds)} · {lesson.sourcePages} source {lesson.sourcePages === 1 ? 'page' : 'pages'} · Captions on
       </figcaption>
+      {lesson.question && (
+        <details className="lesson-prompt">
+          <summary>Prompt</summary>
+          <p>{lesson.question}</p>
+        </details>
+      )}
     </figure>
   );
 }
 
 type Library = { status: 'loading' } | { status: 'ready'; items: LessonVideo[] } | { status: 'error'; message: string };
+
+/** CA-708: inline rename. Saves trimmed text; Escape or Cancel keeps the old title. */
+export function RenameLesson({ lesson, rename, done }: {
+  lesson: LessonVideo;
+  rename: LessonLibraryAdapter['renameLesson'];
+  done: (updated?: LessonVideo, message?: string) => void;
+}) {
+  const [title, setTitle] = useState(lesson.title);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const next = title.trim();
+    if (!next || next.length > LESSON_TITLE_MAX_LENGTH) {
+      setError(`Use a title of 1 to ${LESSON_TITLE_MAX_LENGTH} characters.`);
+      return;
+    }
+    setSaving(true);
+    const result = await rename(lesson.videoId, next).catch(() => undefined);
+    setSaving(false);
+    if (result?.ok) done(result.value, 'Lesson renamed.');
+    else setError(result?.error.message ?? 'Could not rename the lesson.');
+  }
+  return (
+    <form className="rename-lesson" onSubmit={save} onKeyDown={(event) => { if (event.key === 'Escape') done(); }}>
+      <label htmlFor={`rename-${lesson.videoId}`} className="visually-hidden">Lesson title</label>
+      <input id={`rename-${lesson.videoId}`} value={title} maxLength={LESSON_TITLE_MAX_LENGTH} autoFocus
+        aria-invalid={!!error} aria-describedby={error ? `rename-error-${lesson.videoId}` : undefined}
+        onChange={(event) => { setTitle(event.target.value); setError(''); }} />
+      <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save title'}</button>
+      <button type="button" className="secondary" onClick={() => done()}>Cancel</button>
+      {error && <p id={`rename-error-${lesson.videoId}`} role="alert">{error}</p>}
+    </form>
+  );
+}
 
 export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect }: {
   desktop: LessonLibraryAdapter;
@@ -36,6 +77,7 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect }: {
   const [library, setLibrary] = useState<Library>({ status: 'loading' });
   const [selected, setSelected] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
+  const [renaming, setRenaming] = useState<string>();
   const [feedback, setFeedback] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -66,7 +108,14 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect }: {
 
   const items = library.status === 'ready' ? library.items : [];
   const current = items.find(item => item.videoId === selected);
-  const name = (lesson: LessonVideo) => `${courseTitle(lesson.courseId) ?? 'Course lesson'} · ${formatDate(lesson.createdAt)}`;
+  const name = (lesson: LessonVideo) => lesson.title;
+  function renamed(updated?: LessonVideo, message?: string) {
+    setRenaming(undefined);
+    if (!updated) return;
+    setLibrary(state => state.status === 'ready'
+      ? { status: 'ready', items: state.items.map(item => item.videoId === updated.videoId ? updated : item) } : state);
+    if (message) setFeedback(message);
+  }
 
   return (
     <section className="lesson-library" aria-labelledby="lessons-heading">
@@ -84,12 +133,20 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect }: {
         <ul className="lesson-list">
           {items.map(lesson => (
             <li key={lesson.videoId} className={lesson.videoId === selected ? 'selected' : undefined}>
-              <button type="button" className="lesson-pick" aria-pressed={lesson.videoId === selected}
-                onClick={() => { setSelected(lesson.videoId); setConfirming(undefined); }}>
-                <strong>{courseTitle(lesson.courseId) ?? 'Course lesson'}</strong>
-                <span className="hint">{formatDate(lesson.createdAt)} · {formatDuration(lesson.durationSeconds)}</span>
-              </button>
-              {confirming === lesson.videoId ? (
+              {renaming === lesson.videoId ? (
+                <RenameLesson lesson={lesson} rename={desktop.renameLesson} done={renamed} />
+              ) : (
+                <button type="button" className="lesson-pick" aria-pressed={lesson.videoId === selected}
+                  onClick={() => { setSelected(lesson.videoId); setConfirming(undefined); }}>
+                  <strong>{lesson.title}</strong>
+                  <span className="hint">{courseTitle(lesson.courseId) ?? 'Course lesson'} · {formatDate(lesson.createdAt)} · {formatDuration(lesson.durationSeconds)}</span>
+                </button>
+              )}
+              {renaming !== lesson.videoId && (
+                <button type="button" className="secondary" aria-label={`Rename ${lesson.title}`}
+                  onClick={() => { setRenaming(lesson.videoId); setConfirming(undefined); setFeedback(''); }}>Rename</button>
+              )}
+              {renaming === lesson.videoId ? null : confirming === lesson.videoId ? (
                 <span className="lesson-confirm">
                   <button type="button" className="danger" onClick={() => void remove(lesson.videoId)}>Remove lesson</button>
                   <button type="button" className="secondary" onClick={() => setConfirming(undefined)}>Keep</button>

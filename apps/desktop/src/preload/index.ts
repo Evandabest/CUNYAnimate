@@ -21,6 +21,7 @@ const desktop: DesktopApi = {
   syncMaterial: (...args) => ipcRenderer.invoke(materialLibraryChannels.syncMaterial, ...args),
   listLessons: (...args) => ipcRenderer.invoke(lessonLibraryChannels.listLessons, ...args),
   deleteLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.deleteLesson, ...args),
+  renameLesson: (...args) => ipcRenderer.invoke(lessonLibraryChannels.renameLesson, ...args),
 };
 
 contextBridge.exposeInMainWorld('desktop', desktop);
