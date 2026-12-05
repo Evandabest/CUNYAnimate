@@ -16,7 +16,7 @@ from .db import read_schema_version, run_migrations
 from .errors import ServiceError
 from . import jobs as jobs_mod
 from . import previews
-from .ingest import ingest_pdf, tmp_dir, validate_metadata
+from .ingest import ingest_pdf, list_indexed, tmp_dir, validate_metadata
 from .scope import ScopeStore
 from .source_cache import remove_sources
 
@@ -27,6 +27,9 @@ _HTTP_CODES = {
     404: "not_found",
     405: "method_not_allowed",
 }
+
+
+MAX_METADATA_CHARS = 64 * 1024
 
 
 def _error_response(status: int, code: str, message: str) -> Response:
@@ -53,8 +56,11 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
     config.app_data_dir.mkdir(parents=True, exist_ok=True)
     app.config["SCHEMA_VERSION"] = run_migrations(config.db_path)
     # Headroom over the PDF limit for the multipart envelope and metadata field.
-    app.config["MAX_CONTENT_LENGTH"] = config.max_pdf_bytes + 256 * 1024
-    app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = None if config.max_pdf_bytes is None else config.max_pdf_bytes + 256 * 1024
+    # Werkzeug applies MAX_FORM_MEMORY_SIZE to its multipart parse buffer, which can hold
+    # file bytes too, so a 64 KiB cap rejected ordinary PDFs of a few hundred KB. Bound the
+    # metadata field directly in the documents route instead.
+    app.config["MAX_FORM_MEMORY_SIZE"] = None
     scopes = ScopeStore()
 
     def scoped_account() -> str:
@@ -174,7 +180,10 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
             scope_account = scoped_account()
             generation = scopes.source_generation(scope_account)
         try:
-            meta = validate_metadata(json.loads(request.form.get("metadata", "")))
+            raw_metadata = request.form.get("metadata", "")
+            if len(raw_metadata) > MAX_METADATA_CHARS:
+                raise ValueError
+            meta = validate_metadata(json.loads(raw_metadata))
         except ValueError:
             raise ServiceError(400, "invalid_request", "Document metadata must be valid JSON.") from None
         if meta["account_id"] != scope_account:
@@ -192,6 +201,19 @@ def create_app(config: AppConfig, *, worker=None, start_workers: bool = False) -
                 yield
 
         return jsonify(ingest_pdf(config, meta, upload.stream, publish))
+
+    @app.get("/v1/documents")
+    @require_token
+    def indexed_documents():
+        with scopes.lock:
+            account = scoped_account()
+            course_id = request.args.get("course_id", "")
+            if not course_id.strip() or len(course_id) > previews.MAX_ID_CHARS or set(request.args) != {"course_id"}:
+                raise ServiceError(400, "invalid_request", "A course_id query parameter is required.")
+            return jsonify({
+                "contract_version": CONTRACT_VERSION, "course_id": course_id,
+                "documents": list_indexed(config, account, course_id),
+            })
 
     @app.post("/v1/previews")
     @require_token

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LessonJob, LessonJobsAdapter } from '../shared/desktop';
+import type { LessonJob, LessonJobsAdapter, LessonLibraryAdapter, LessonVideo } from '../shared/desktop';
+import { LessonPlayer } from './lesson-player';
 
 const stages = {
   planning: 'Planning the lesson',
@@ -18,11 +19,12 @@ function status(job: LessonJob) {
   }
 }
 
-export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources }: {
+export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources, onCompleted }: {
   initialJob: LessonJob;
-  desktop: LessonJobsAdapter;
+  desktop: LessonJobsAdapter & Partial<LessonLibraryAdapter>;
   reconnect: () => void;
   refreshSources: () => void;
+  onCompleted?: () => void;
 }) {
   const [job, setJob] = useState(initialJob);
   const [busy, setBusy] = useState(false);
@@ -31,6 +33,17 @@ export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources 
   const active = useRef(false);
   const version = useRef(0);
   const running = job.state === 'running' || job.state === 'queued';
+  const [lesson, setLesson] = useState<LessonVideo>();
+
+  useEffect(() => {
+    if (job.state !== 'completed' || !desktop.listLessons) return;
+    let current = true;
+    onCompleted?.();
+    void desktop.listLessons().then(result => {
+      if (current && result.ok) setLesson(result.value.find(item => item.jobId === job.jobId));
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [desktop, job.jobId, job.state, onCompleted]);
 
   useEffect(() => {
     active.current = true;
@@ -86,6 +99,7 @@ export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources 
     <section className="source-preview" aria-labelledby="lesson-job-heading">
       <h3 id="lesson-job-heading">Lesson progress</h3>
       <p role="status">{status(job)} · Attempt {job.attempt}</p>
+      {lesson && <LessonPlayer lesson={lesson} label="Your new lesson" />}
       {job.error && <p role="alert">{job.error.message}</p>}
       {feedback && <p role="alert">{feedback}</p>}
       {running && <button type="button" className="secondary" disabled={busy} onClick={() => void change(desktop.cancelLessonJob)}>Cancel lesson</button>}

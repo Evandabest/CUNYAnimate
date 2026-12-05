@@ -93,7 +93,47 @@ export interface LessonJobsAdapter {
   retryLessonJob(jobId: string): Promise<WorkspaceResult<LessonJob>>;
 }
 
-export type DesktopApi = CourseWorkspaceAdapter & SourceReviewAdapter & LessonJobsAdapter & { mode: 'fixture' | 'brightspace' };
+export interface IndexedMaterial {
+  documentId: string;
+  sourceRevision: string;
+}
+
+export interface MaterialLibraryAdapter {
+  listIndexedMaterials(courseId: string): Promise<WorkspaceResult<IndexedMaterial[]>>;
+  syncMaterial(courseId: string, documentId: string): Promise<WorkspaceResult<IndexedMaterial>>;
+}
+
+export const materialLibraryChannels = {
+  listIndexedMaterials: 'workspace:list-indexed-materials',
+  syncMaterial: 'workspace:sync-material',
+} satisfies Record<keyof MaterialLibraryAdapter, string>;
+
+export interface LessonVideo {
+  videoId: string;
+  jobId: string;
+  courseId: string;
+  durationSeconds: number;
+  createdAt: string;
+  sourcePages: number;
+}
+
+export interface LessonLibraryAdapter {
+  listLessons(): Promise<WorkspaceResult<LessonVideo[]>>;
+  deleteLesson(videoId: string): Promise<WorkspaceResult<null>>;
+}
+
+export const lessonLibraryChannels = {
+  listLessons: 'workspace:list-lessons',
+  deleteLesson: 'workspace:delete-lesson',
+} satisfies Record<keyof LessonLibraryAdapter, string>;
+
+/** App-origin URL the window plays a lesson from; main proxies it to the local service. */
+export function lessonMediaUrl(videoId: string, kind: 'video' | 'captions') {
+  return `cunyanimate://desktop/lessons/${encodeURIComponent(videoId)}/${kind}`;
+}
+
+export type DesktopApi = CourseWorkspaceAdapter & SourceReviewAdapter & LessonJobsAdapter & MaterialLibraryAdapter & LessonLibraryAdapter
+  & { mode: 'fixture' | 'brightspace' };
 
 export const lessonJobChannels = {
   getLessonJob: 'workspace:get-lesson-job',

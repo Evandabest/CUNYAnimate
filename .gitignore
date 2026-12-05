@@ -8,3 +8,5 @@ dist/
 *.sqlite3
 __pycache__/
 .pytest_cache/
+# Local copies of generated lessons (CUNYANIMATE_LESSONS_DIR)
+/lessons/

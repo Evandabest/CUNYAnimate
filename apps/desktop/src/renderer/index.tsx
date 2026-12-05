@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client';
 import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type DesktopApi, type LessonJob, type SourcePreview } from '../shared/desktop';
 import { LessonJobPanel } from './lesson-job';
+import { MaterialPicker } from './material-picker';
+import { LessonLibrary } from './lesson-player';
 
 declare global {
   interface Window {
@@ -116,6 +118,10 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   const [attempt, setAttempt] = useState(0);
   const [clearingCache, setClearingCache] = useState(false);
   const [cacheStatus, setCacheStatus] = useState<{ message: string; error?: true }>();
+  const [lessonsVersion, setLessonsVersion] = useState(0);
+  const lessonReady = useCallback(() => setLessonsVersion(value => value + 1), []);
+  const courseTitle = useCallback((courseId: string) =>
+    courses.status === 'ready' ? courses.items.find(course => course.courseId === courseId)?.title : undefined, [courses]);
 
   async function clearCache() {
     setClearingCache(true);
@@ -146,6 +152,7 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   }, [desktop, attempt, reconnect]);
 
   return (
+    <>
     <div className="workspace">
       <section className="courses" aria-labelledby="courses-heading">
         <h2 id="courses-heading">Courses</h2>
@@ -185,7 +192,7 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
         )}
       </section>
       {selectedCourse ? (
-        <QuestionForm key={selectedCourse.courseId} desktop={desktop} reconnect={reconnect} course={selectedCourse} />
+        <QuestionForm key={selectedCourse.courseId} desktop={desktop} reconnect={reconnect} course={selectedCourse} onLessonReady={lessonReady} />
       ) : (
         <section className="question-panel" aria-labelledby="question-heading">
           <h2 id="question-heading">Ask a study question</h2>
@@ -193,10 +200,14 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
         </section>
       )}
     </div>
+    {desktop.mode === 'brightspace' && (
+      <LessonLibrary desktop={desktop} refreshKey={lessonsVersion} courseTitle={courseTitle} reconnect={reconnect} />
+    )}
+    </>
   );
 }
 
-function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course: Course }) {
+function QuestionForm({ desktop, reconnect, course, onLessonReady }: WorkspaceProps & { course: Course; onLessonReady: () => void }) {
   const [documents, setDocuments] = useState<LoadState<CourseDocument>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [documentId, setDocumentId] = useState('');
@@ -208,6 +219,8 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
   const [approving, setApproving] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [sending, setSending] = useState(false);
+  const [indexedIds, setIndexedIds] = useState<ReadonlySet<string>>(new Set());
+  const [indexRefresh, setIndexRefresh] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const active = useRef(false);
   const visiblePreview = useRef<string | undefined>(undefined);
@@ -235,7 +248,9 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
   const materials = documents.status === 'ready' ? documents.items : [];
   const hasPdf = materials.some((document) => document.supported);
   const selectedDocument = materials.find((document) => document.documentId === documentId && document.supported);
-  const canSubmit = hasPdf && (!documentId || !!selectedDocument);
+  // A live course-wide search can only find lectures already indexed on this device.
+  const needsIndex = desktop.mode === 'brightspace' && !documentId && indexedIds.size === 0;
+  const canSubmit = hasPdf && !needsIndex && (!documentId || !!selectedDocument);
 
   function clearFeedback() {
     ++reviewRequest.current;
@@ -282,6 +297,7 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
       if (result.ok) {
         visiblePreview.current = result.value.previewId;
         setPreview(result.value);
+        if (selectedDocument && desktop.mode === 'brightspace') setIndexRefresh(value => value + 1);
       } else if (result.error.code === 'session_expired') reconnect();
       else if (result.error.code === 'access_denied' || result.error.code === 'document_unavailable') {
         const problem = result.error.code === 'access_denied' ? 'Access to this lecture was denied.' : 'This lecture is no longer available.';
@@ -320,6 +336,13 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
     }
   }
 
+  // A retry reuses the job's original approval. When that approval has expired, drop the
+  // stale job and keep any newer preview on screen so it can be approved instead.
+  function retireExpiredJob() {
+    setJob(undefined);
+    setFeedback('That lesson\u2019s approval expired. Review sources, then choose Approve and generate lesson to start a new one.');
+  }
+
   function refreshApproval() {
     clearFeedback();
     setFeedback('The passages changed or expired. Review sources again before approving.');
@@ -346,6 +369,10 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
         </>
       )}
       {desktop.mode === 'brightspace' && documents.status === 'ready' && <button className="secondary" onClick={refreshMaterials}>Refresh materials</button>}
+      {documents.status === 'ready' && (
+        <MaterialPicker desktop={desktop} courseId={course.courseId} materials={materials} reconnect={reconnect}
+          onIndexedChange={setIndexedIds} refreshKey={indexRefresh} />
+      )}
       <form onSubmit={submit} noValidate>
         <label htmlFor="lecture">Lecture <span>(optional)</span></label>
         <select id="lecture" value={documentId} disabled={!hasPdf || sending}
@@ -366,6 +393,9 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
           onChange={(event) => { setQuestion(event.target.value); setValidation(''); clearFeedback(); }} />
         <p id="question-limit" className="hint">Use up to {QUESTION_MAX_LENGTH} characters.</p>
         {validation && <p id="question-error" role="alert">{validation}</p>}
+        {hasPdf && needsIndex && (
+          <p className="hint" role="status">Download lectures above to search the entire course, or choose one lecture.</p>
+        )}
         <button type="submit" disabled={!canSubmit} aria-disabled={sending || undefined}>
           {sending ? 'Reviewing sources…' : desktop.mode === 'fixture' ? 'Submit question' : 'Review sources'}
         </button>
@@ -401,7 +431,7 @@ function QuestionForm({ desktop, reconnect, course }: WorkspaceProps & { course:
           {approved && desktop.mode === 'fixture' && <p role="status">Sample sources approved.</p>}
         </section>
       )}
-      {job && <LessonJobPanel key={job.jobId} initialJob={job} desktop={desktop} reconnect={reconnect} refreshSources={refreshApproval} />}
+      {job && <LessonJobPanel key={job.jobId} initialJob={job} desktop={desktop} reconnect={reconnect} refreshSources={retireExpiredJob} onCompleted={onLessonReady} />}
     </section>
   );
 }

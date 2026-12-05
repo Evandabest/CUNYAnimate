@@ -40,14 +40,14 @@ def chunk_text(text: str, max_chars: int) -> list[str]:
     return chunks
 
 
-def extract_pages(path: Path, max_pages: int, chunk_chars: int) -> tuple[int, list[tuple[int, int, str]]]:
+def extract_pages(path: Path, max_pages: int | None, chunk_chars: int) -> tuple[int, list[tuple[int, int, str]]]:
     """Return (page_count, [(page, chunk_index, text)]). Raises ServiceError."""
     try:
         reader = PdfReader(str(path))
         if reader.is_encrypted:
             raise ServiceError(422, "pdf_encrypted", "The PDF is encrypted. Remove the password and try again.")
         page_count = len(reader.pages)
-        if page_count > max_pages:
+        if max_pages is not None and page_count > max_pages:
             raise ServiceError(413, "pdf_too_many_pages", "The PDF has more pages than the configured limit.")
         rows: list[tuple[int, int, str]] = []
         for number, page in enumerate(reader.pages, start=1):

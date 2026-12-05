@@ -1,7 +1,6 @@
 import { BrightspaceError, type BrightspaceClient } from '@cunyanimate/brightspace';
 
 const contractVersion = '1.0.0';
-const defaultMaxPdfBytes = 25 * 1024 * 1024;
 
 type BrightspaceDownload = Pick<BrightspaceClient<unknown>, 'getSessionSignal' | 'downloadDocument'>;
 type Download = Awaited<ReturnType<BrightspaceDownload['downloadDocument']>>;
@@ -44,8 +43,9 @@ function downloadFailure(error: unknown, signal?: AbortSignal): DocumentSyncResu
     case 'document_unavailable':
     case 'invalid_id':
       return rejected(code, 'refresh_materials', 'Refresh Brightspace materials and select an available PDF.');
-    case 'invalid_pdf':
     case 'file_too_large':
+      return rejected(code, 'choose_another_pdf', 'This PDF is larger than the configured size limit.');
+    case 'invalid_pdf':
       return rejected(code, 'choose_another_pdf', 'Select a readable PDF within the download size limit.');
     default:
       return rejected(code, 'retry', 'The Brightspace download did not finish. Try syncing again.');
@@ -61,8 +61,9 @@ function ingestionFailure(error: unknown): DocumentSyncResult {
     case 'unauthorized':
       return rejected(code, 'restart_service', 'Restart the local service connection and sync again.');
     case 'pdf_too_large':
+      return rejected(code, 'choose_another_pdf', 'This PDF is larger than the local service size limit.');
     case 'pdf_too_many_pages':
-      return rejected(code, 'choose_another_pdf', 'Select a smaller PDF.');
+      return rejected(code, 'choose_another_pdf', 'This PDF has more pages than the local service limit.');
     case 'pdf_malformed':
     case 'pdf_encrypted':
     case 'pdf_image_only':
@@ -85,7 +86,7 @@ export async function syncDocument(options: {
   signal?: AbortSignal;
   maxPdfBytes?: number;
 }): Promise<DocumentSyncResult> {
-  const { account, courseId, documentId, brightspace, localApi, maxPdfBytes = defaultMaxPdfBytes } = options;
+  const { account, courseId, documentId, brightspace, localApi, maxPdfBytes } = options;
   if (options.signal?.aborted) return { outcome: 'canceled' };
   let signal: AbortSignal | undefined;
   let pdf: Download;
@@ -103,8 +104,8 @@ export async function syncDocument(options: {
   if (metadata.account_id !== account.accountId || metadata.course_id !== courseId || metadata.document_id !== documentId) {
     return rejected('source_mismatch', 'refresh_materials', 'The selected PDF changed. Refresh Brightspace materials.');
   }
-  if (bytes.byteLength > maxPdfBytes) {
-    return rejected('file_too_large', 'choose_another_pdf', 'Select a smaller PDF.');
+  if (maxPdfBytes !== undefined && bytes.byteLength > maxPdfBytes) {
+    return rejected('file_too_large', 'choose_another_pdf', 'This PDF is larger than the configured size limit.');
   }
 
   try {
@@ -163,8 +164,9 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
     throw new Error('Document sync requires an authenticated loopback service.');
   }
 
-  async function request(method: 'GET' | 'POST', path: string, body: BodyInit | undefined, headers: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
-    const timeout = AbortSignal.timeout(60_000);
+  async function request(method: 'GET' | 'POST', path: string, body: BodyInit | undefined, headers: Record<string, string>, signal?: AbortSignal,
+    timeoutMs = 60_000): Promise<unknown> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const operation = signal ? AbortSignal.any([signal, timeout]) : timeout;
     operation.throwIfAborted();
     let response: Response;
@@ -216,8 +218,18 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
       const form = new FormData();
       form.set('metadata', JSON.stringify(metadata));
       form.set('file', new Blob([Buffer.from(pdf.bytes)], { type: 'application/pdf' }), 'document.pdf');
-      const result = await post('/v1/documents', form, { 'X-Account-Scope': account.scopeToken }, signal);
+      // Large slide decks take a while to extract, so uploads get a longer window than other calls.
+      const result = await request('POST', '/v1/documents', form, { 'X-Account-Scope': account.scopeToken }, signal, 15 * 60_000);
       return ingestionResult(result, metadata);
+    },
+    async listIndexed(account: ActiveAccount, courseId: string, signal: AbortSignal): Promise<{ documentId: string; sourceRevision: string }[]> {
+      const body = await request('GET', `/v1/documents?course_id=${encodeURIComponent(courseId)}`, undefined,
+        { 'X-Account-Scope': account.scopeToken }, signal) as { course_id?: unknown; documents?: unknown } | null;
+      if (body?.course_id !== courseId || !Array.isArray(body.documents)) throw new LocalIngestionError('ingestion_failed');
+      return body.documents.map((item: { document_id?: unknown; source_revision?: unknown }) => {
+        if (typeof item?.document_id !== 'string' || typeof item.source_revision !== 'string') throw new LocalIngestionError('ingestion_failed');
+        return { documentId: item.document_id, sourceRevision: item.source_revision };
+      });
     },
     preview(account: ActiveAccount, courseId: string, documentId: string | undefined, question: string, signal: AbortSignal) {
       return post('/v1/previews', JSON.stringify({
@@ -236,6 +248,23 @@ export function createLocalIngestionClient(origin: string, token: string, fetche
     },
     retryJob(account: ActiveAccount, jobId: string, signal: AbortSignal) {
       return post(`/v1/jobs/${encodeURIComponent(jobId)}/retry`, undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    listVideos(account: ActiveAccount, signal: AbortSignal) {
+      return request('GET', '/v1/videos', undefined, { 'X-Account-Scope': account.scopeToken }, signal);
+    },
+    async deleteVideo(account: ActiveAccount, videoId: string, signal: AbortSignal) {
+      const response = await fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}`, base), {
+        method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]), redirect: 'error',
+      }).catch(() => { throw new LocalIngestionError('local_service_unreachable'); });
+      if (!response.ok) throw new LocalIngestionError('video_not_found');
+    },
+    /** Streams a lesson's video or captions; Range passes through so the player can seek. */
+    async media(account: ActiveAccount, videoId: string, kind: 'video' | 'captions', range: string | null, signal: AbortSignal) {
+      const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'X-Account-Scope': account.scopeToken };
+      if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range;
+      return fetcher(new URL(`/v1/videos/${encodeURIComponent(videoId)}/media/${kind}`, base),
+        { method: 'GET', headers, signal, redirect: 'error' });
     },
   };
 }

@@ -18,8 +18,10 @@ questions, excerpts or paths.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import shutil
+import sys
 import threading
 import uuid
 from contextlib import contextmanager
@@ -458,6 +460,7 @@ class JobManager:
             staged.rename(final)
             self._hook("after_move")
             self._commit(job, manifest, video_id, names)
+            self._export(job, video_id, final)
         except _Rejected:
             media.remove_tree(final)
             media.remove_tree(staged)
@@ -465,6 +468,25 @@ class JobManager:
             media.remove_tree(final)
             media.remove_tree(staged)
             self._fail(job, "publish_failed")
+
+    def _export(self, job: _Claimed, video_id: str, final: Path) -> None:
+        """Copy a published lesson to config.lessons_dir, if set. Best effort: never fails the job."""
+        root = self.config.lessons_dir
+        if root is None:
+            return
+        question = str(job.snapshot.get("question", ""))
+        slug = re.sub(r"[^a-z0-9]+", "-", question.lower()).strip("-")[:48].strip("-") or "lesson"
+        folder = Path(root) / f"{_now()[:16].replace(':', '').replace('T', '-')}-{slug}-{video_id[:8]}"
+        try:
+            folder.mkdir(parents=True, exist_ok=False)
+            for child in final.iterdir():
+                if child.is_file():
+                    shutil.copyfile(child, folder / child.name)
+            (folder / "lesson.json").write_text(json.dumps(
+                {"video_id": video_id, "job_id": job.job_id, "course_id": job.course_id, "question": question},
+                indent=2), encoding="utf-8")
+        except OSError:
+            print(f"[jobs] could not copy lesson {video_id} to the lessons folder", file=sys.stderr, flush=True)
 
     def _commit(self, job: _Claimed, manifest: dict, video_id: str, names: dict) -> None:
         """One transaction: recheck scope, state and ownership, then video row plus terminal state."""

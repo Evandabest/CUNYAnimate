@@ -36,6 +36,7 @@ REQUESTS = {
     "account_scope": ("POST", "/v1/account-scope", {"json": {
         "contract_version": "1.0.0", "action": "activate", "account_id": "acct-9", "scope_token": "scope-9"}}),
     "documents": ("POST", "/v1/documents", {"data": "upload", "content_type": "multipart/form-data"}),
+    "indexed_documents": ("GET", "/v1/documents?course_id=course-1", {}),
     "create_preview": ("POST", "/v1/previews", {"json": PREVIEW_BODY}),
     "source_cache": ("POST", "/v1/source-cache", {"json": {"contract_version": "1.0.0", "action": "clear"}}),
     "create_job": ("POST", "/v1/jobs", {"json": {"contract_version": "1.0.0", "preview_id": "p-none"}}),

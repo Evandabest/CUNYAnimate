@@ -790,3 +790,22 @@ def test_replaced_revision_requires_a_new_preview(env, config):
     video = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]
     assert video["sources"] and not any(
         s["document_id"] == "stack-lecture" and s["source_revision"] != "rev-a2" for s in video["sources"])
+
+
+def test_published_lessons_are_copied_to_the_lessons_folder_when_configured(tmp_path):
+    import dataclasses
+    cfg = dataclasses.replace(AppConfig(local_token=TOKEN, app_data_dir=tmp_path / "appdata", port=0),
+                              lessons_dir=tmp_path / "lessons")
+    app, client, manager, _ = build(cfg)
+    activate(client)
+    seed(client)
+    try:
+        new_job(client)
+        manager.run_one()
+        video = client.get("/v1/videos", headers=hdr()).get_json()["videos"][0]
+        [folder] = (tmp_path / "lessons").iterdir()
+        assert folder.name.endswith(video["video_id"][:8])
+        assert {p.name for p in folder.iterdir()} >= {"video.mp4", "lesson.json", "source.json"}
+        assert json.loads((folder / "lesson.json").read_text())["video_id"] == video["video_id"]
+    finally:
+        manager.shutdown()

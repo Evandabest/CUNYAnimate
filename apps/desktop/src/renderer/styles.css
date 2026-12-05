@@ -71,3 +71,30 @@ button:disabled, button[aria-disabled='true'] { background: #e6ebf3; color: var(
   .workspace { grid-template-columns: 1fr; }
   .connection { gap: 0.5rem; }
 }
+
+.material-picker { margin-block: 0.75rem 1.25rem; padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 0.6rem; background: #f8fafd; }
+.material-picker h3 { margin: 0 0 0.35rem; font-size: 1rem; }
+.material-picker > p { margin: 0 0 0.6rem; }
+.material-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
+.material-picker details summary { cursor: pointer; font-weight: 600; color: var(--accent); padding-block: 0.25rem; }
+.material-picker ul { list-style: none; margin: 0.4rem 0 0; padding: 0; max-height: 18rem; overflow-y: auto; }
+.material-picker li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; padding: 0.35rem 0.2rem; border-top: 1px solid #e3e8f0; }
+.material-picker label { display: flex; gap: 0.5rem; align-items: baseline; font-weight: 400; overflow-wrap: anywhere; min-width: 0; flex: 1 1 16rem; }
+.material-picker input { accent-color: var(--accent); }
+.material-state { font-size: 0.8rem; color: var(--muted); }
+.material-state.indexed { color: #1f7a4d; }
+.material-state.failed { color: #a62f28; }
+
+button.danger { background: #a62f28; }
+.lesson-player { margin: 0.75rem 0 1rem; }
+.lesson-player video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.6rem; background: #111; }
+.lesson-player figcaption { margin-top: 0.4rem; }
+.lesson-library { margin-block: 1rem 2rem; padding: 1.4rem; border: 1px solid var(--border); border-radius: 0.8rem; background: white; }
+.lesson-library-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.lesson-library-header h2 { margin: 0; }
+.lesson-list { list-style: none; margin: 0; padding: 0; }
+.lesson-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem; border-top: 1px solid #e3e8f0; border-radius: 0.45rem; }
+.lesson-list li.selected { background: #eef2ff; }
+.lesson-pick { display: grid; gap: 0.15rem; flex: 1 1 16rem; text-align: start; background: transparent; color: inherit; font-weight: 400; }
+.lesson-pick strong { color: var(--navy); }
+.lesson-confirm { display: flex; gap: 0.5rem; }

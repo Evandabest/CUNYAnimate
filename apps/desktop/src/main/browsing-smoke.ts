@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { WebContents } from 'electron';
 import { BrightspaceClient, BrightspaceError } from '@cunyanimate/brightspace';
-import { lessonJobChannels, sourceReviewChannels, workspaceChannels } from '../shared/desktop';
+import { lessonJobChannels, lessonLibraryChannels, materialLibraryChannels, sourceReviewChannels, workspaceChannels } from '../shared/desktop';
 
 const secret = 'synthetic-session-sentinel';
 const origin = 'https://brightspace.example.invalid';
@@ -86,7 +86,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await run(`${target}.click()`);
   }
 
-  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), ...Object.keys(lessonJobChannels), 'mode'].sort());
+  assert.deepEqual(await run('Object.keys(window.desktop).sort()'), [...Object.keys(workspaceChannels), ...Object.keys(sourceReviewChannels), ...Object.keys(lessonJobChannels), ...Object.keys(materialLibraryChannels), ...Object.keys(lessonLibraryChannels), 'mode'].sort());
   assert.equal(await run('window.desktop.mode'), 'brightspace');
   assert.deepEqual(await run('[typeof require, typeof process, typeof Buffer, typeof window.electron, document.cookie]'),
     ['undefined', 'undefined', 'undefined', 'undefined', '']);

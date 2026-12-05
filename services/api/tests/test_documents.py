@@ -264,6 +264,18 @@ def test_oversized_pages(tmp_path):
     assert_failure(post(c, make_pdf([SECRET_TEXT, "b", "c"])), 413, "pdf_too_many_pages", cfg)
 
 
+def test_default_has_no_size_or_page_limit(tmp_path):
+    cfg = AppConfig(local_token=TOKEN, app_data_dir=tmp_path / "d", port=0)
+    assert cfg.max_pdf_bytes is None and cfg.max_pdf_pages is None
+    c = create_app(cfg).test_client()
+    assert c.application.config["MAX_CONTENT_LENGTH"] is None
+    activate(c)
+    # Larger than the former 300-page cap and far past the small caps tested above.
+    r = post(c, make_pdf([f"slide {n} " + "x " * 400 for n in range(320)]))
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["page_count"] == 320
+
+
 def test_failed_update_input_keeps_previous_revision(scoped, config):
     post(scoped, make_pdf(["good page", "keepme"]))
     r = post(scoped, b"%PDF-1.4 broken", m=meta(rev="rev-2"))
@@ -276,6 +288,8 @@ def test_config_rejects_bad_limits(tmp_path):
     from cunyanimate_api import ConfigError
     with pytest.raises(ConfigError):
         AppConfig(local_token="t", app_data_dir=tmp_path, max_pdf_bytes=0)
+    with pytest.raises(ConfigError):
+        AppConfig(local_token="t", app_data_dir=tmp_path, max_pdf_pages=-1)
 
 
 # ---- account isolation -----------------------------------------------------
@@ -296,3 +310,16 @@ def test_same_document_id_across_accounts_is_isolated(client, config):
     # Updating one account leaves the other intact.
     post(client, make_pdf(["gamma"]), m=meta(account="acct-1", rev="rev-2"), scope="scope-1")
     assert search(config.db_path, "acct-2", "course-1", "secrettwo")
+
+
+def test_ordinary_pdf_sizes_are_not_rejected_by_the_form_parser(scoped):
+    # Regression: MAX_FORM_MEMORY_SIZE=64 KiB tripped Werkzeug's multipart buffer on ~300 KB PDFs.
+    for pages in (300, 900):
+        pdf = make_pdf([f"slide {n} " + "x " * 400 for n in range(pages)])
+        r = post(scoped, pdf, m=meta(doc=f"deck-{pages}"))
+        assert r.status_code == 200, (len(pdf), r.get_json())
+
+
+def test_oversized_metadata_field_is_rejected(scoped):
+    r = post(scoped, make_pdf(["ok"]), metadata_raw="x" * (64 * 1024 + 1))
+    assert r.status_code == 400 and r.get_json()["error"]["code"] == "invalid_request"

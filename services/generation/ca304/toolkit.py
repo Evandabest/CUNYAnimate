@@ -105,9 +105,13 @@ childProcess.spawn = function (command, args, options) {
 
 
 class ToolkitRenderer:
-    def __init__(self, toolkit: Path, browser: Path):
+    def __init__(self, toolkit: Path, browser: Path, *, concurrency: int = 2):
+        if type(concurrency) is not int or not 1 <= concurrency <= 16:
+            raise ValueError("Render concurrency must be an integer from 1 to 16.")
         self.toolkit = toolkit.resolve()
         self.browser = browser.resolve()
+        # Remotion screenshots every frame in headless Chrome; this is how many tabs do it at once.
+        self.concurrency = concurrency
 
     def render(self, workspace, checkpoint, *, limits=WorkerLimits()):
         if sys.platform != "darwin":
@@ -170,7 +174,7 @@ class ToolkitRenderer:
             [sys.executable, "-I", "-c", _LIMIT_EXEC, str(limits.workspace_bytes),
              "/usr/bin/sandbox-exec", "-D", f"WORKSPACE={workspace}", "-p", _MACOS_RENDER_PROFILE,
              node, "--require", str(preload), str(cli), "render", "src/index.ts", "Lecture", "out/lecture.mp4",
-             f"--browser-executable={self.browser}", "--concurrency=2", "--scale=0.5", "--bundle-cache=false"],
+             f"--browser-executable={self.browser}", f"--concurrency={self.concurrency}", "--scale=0.5", "--bundle-cache=false"],
             project, workspace / "render.log", render_checkpoint, limits.render_seconds, "Toolkit render", env,
         )
         (project / "out" / "lecture.mp4").replace(workspace / "lesson.mp4")

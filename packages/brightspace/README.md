@@ -8,7 +8,7 @@ Import `createDesktopBrightspaceClient()` from `@cunyanimate/brightspace/electro
 
 The CUNY sign-in and MFA pages run in a sandboxed Electron browser window with a dedicated in-memory partition. The app saves only tenant cookies after verifying identity and enrollment access. The file is encrypted via Electron safeStorage and stored in the app profile. Requests stay on the tenant and stop at redirects. This client assumes permitted, cookie-authenticated GET access to the required Valence routes. Confirm that assumption with the institution before using a student account. Tenants that require a bearer token need an approved OAuth integration. Local sign-out clears the app's session. It does not revoke the user's other Brightspace sessions.
 
-The transport accepts content-topic PDFs and enforces a 50 MiB download limit. File type detection uses the title or URL as a listing hint and checks the PDF signature at download. External resources and other attachment types are outside this client's content scope.
+The transport accepts content-topic PDFs and has no download size limit unless the caller passes one. File type detection uses the title or URL as a listing hint and checks the PDF signature at download. External resources and other attachment types are outside this client's content scope.
 
 ## Verification
 

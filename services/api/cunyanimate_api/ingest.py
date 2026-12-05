@@ -70,7 +70,7 @@ def spool_bounded(stream, config: AppConfig, dest: Path) -> tuple[str, int]:
                 if not block.lstrip(b"\x00 \t\r\n").startswith(b"%PDF-"):
                     raise ServiceError(422, "pdf_malformed", "The file is not a readable PDF.")
             total += len(block)
-            if total > config.max_pdf_bytes:
+            if config.max_pdf_bytes is not None and total > config.max_pdf_bytes:
                 raise ServiceError(413, "pdf_too_large", "The PDF is larger than the configured size limit.")
             digest.update(block)
             out.write(block)
@@ -100,6 +100,21 @@ def _active(conn, account_id, course_id, document_id):
         "WHERE d.account_id = ? AND d.course_id = ? AND d.document_id = ?",
         (account_id, course_id, document_id),
     ).fetchone()
+
+
+def list_indexed(config: AppConfig, account_id: str, course_id: str) -> list[dict]:
+    """Return the account's documents in a course that have an active, searchable revision."""
+    conn = _open(config.db_path)
+    try:
+        rows = conn.execute(
+            "SELECT d.document_id, r.source_revision, r.page_count "
+            "FROM documents d JOIN revisions r ON r.id = d.active_revision_id "
+            "WHERE d.account_id = ? AND d.course_id = ? ORDER BY d.document_id",
+            (account_id, course_id),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [{"document_id": r[0], "source_revision": r[1], "page_count": r[2]} for r in rows]
 
 
 def _result(meta, outcome, revision, content_hash, pages, chunks) -> dict:

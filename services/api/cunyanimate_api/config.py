@@ -14,6 +14,7 @@ APP_DATA_ENV = "CUNYANIMATE_APP_DATA"
 TOKEN_ENV = "CUNYANIMATE_LOCAL_TOKEN"
 HOST_ENV = "CUNYANIMATE_HOST"
 PORT_ENV = "CUNYANIMATE_PORT"
+LESSONS_ENV = "CUNYANIMATE_LESSONS_DIR"
 
 
 class ConfigError(ValueError):
@@ -38,8 +39,9 @@ class AppConfig:
     app_data_dir: Path
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
-    max_pdf_bytes: int = 25 * 1024 * 1024
-    max_pdf_pages: int = 300
+    # None means no limit. Tests and operators can still set a positive cap.
+    max_pdf_bytes: int | None = None
+    max_pdf_pages: int | None = None
     chunk_chars: int = 1200
     preview_ttl_seconds: int = 1800
     preview_retention_seconds: int = 86400
@@ -47,6 +49,8 @@ class AppConfig:
     preview_excerpt_chars: int = 600
     job_concurrency: int = 2
     job_poll_seconds: float = 0.25
+    # Optional folder that receives a plain copy of each published lesson (development aid).
+    lessons_dir: Path | None = None
 
     def __post_init__(self) -> None:
         if self.host not in LOOPBACK_HOSTS:
@@ -55,8 +59,12 @@ class AppConfig:
             )
         if not isinstance(self.port, int) or not 0 <= self.port <= 65535:
             raise ConfigError("port must be an integer between 0 and 65535")
+        for name in ("max_pdf_bytes", "max_pdf_pages"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, int) or value < 1):
+                raise ConfigError(f"{name} must be a positive integer or None")
         for name in (
-            "max_pdf_bytes", "max_pdf_pages", "chunk_chars", "preview_ttl_seconds",
+            "chunk_chars", "preview_ttl_seconds",
             "preview_retention_seconds", "preview_max_excerpts", "preview_excerpt_chars", "job_concurrency",
         ):
             if not isinstance(getattr(self, name), int) or getattr(self, name) < 1:
@@ -66,6 +74,8 @@ class AppConfig:
         if not self.local_token:
             raise ConfigError("local_token must not be empty")
         object.__setattr__(self, "app_data_dir", Path(self.app_data_dir))
+        if self.lessons_dir is not None:
+            object.__setattr__(self, "lessons_dir", Path(self.lessons_dir))
 
     @property
     def db_path(self) -> Path:

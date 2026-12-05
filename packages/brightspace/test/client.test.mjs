@@ -166,12 +166,13 @@ test('distinguishes an empty course, file denial, missing file, and session expi
 });
 
 test('rejects an oversized PDF and cancels a stalled transfer', async () => {
+  const limit = 50 * 1024 * 1024;
   const h = harness();
   const client = await connected(h);
   const oversized = structuredClone(download);
   oversized.response.headers['content-length'] = '52428801';
   h.queue(toc, oversized);
-  await assert.rejects(client.downloadDocument(document.courseId, document.documentId), { code: 'file_too_large' });
+  await assert.rejects(client.downloadDocument(document.courseId, document.documentId, undefined, limit), { code: 'file_too_large' });
 
   h.queue(toc, download);
   await assert.rejects(
@@ -189,7 +190,7 @@ test('rejects an oversized PDF and cancels a stalled transfer', async () => {
       cancel() { overflowCanceled = true; },
     }, { highWaterMark: 0 }), { headers: { 'content-type': 'application/pdf' } }),
   });
-  await assert.rejects(client.downloadDocument(document.courseId, document.documentId), { code: 'file_too_large' });
+  await assert.rejects(client.downloadDocument(document.courseId, document.documentId, undefined, limit), { code: 'file_too_large' });
   assert.equal(chunks, 51);
   assert.equal(overflowCanceled, true);
 

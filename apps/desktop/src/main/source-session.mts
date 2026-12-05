@@ -218,6 +218,10 @@ export function createSourceSession(client: SessionClient, service?: SourceServi
         if (active === session) void retire(cleared ? undefined : 'account_switch').catch(() => {});
       }
     },
+    async listIndexed(courseId: string) {
+      if (!service) throw new LocalIngestionError('local_service_unreachable');
+      return runScoped((account, signal) => service.listIndexed(account, courseId, signal));
+    },
     async markCourseUnavailable(courseId: string) {
       if (!service) return;
       await runScoped((account, signal) => service.markSourceUnavailable(account, courseId, undefined, signal));

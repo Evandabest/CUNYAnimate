@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 const contract_version = '1.0.0' as const;
-const maxPdfBytes = 50 * 1024 * 1024;
 
 export class BrightspaceError extends Error {
   readonly code: string;
@@ -200,8 +199,9 @@ export class BrightspaceClient<S> {
     });
   }
 
-  async downloadDocument(courseId: string, documentId: string, signal?: AbortSignal, maxBytes = maxPdfBytes) {
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('Invalid PDF size limit.');
+  /** Downloads a content-topic PDF. There is no size cap unless the caller passes maxBytes. */
+  async downloadDocument(courseId: string, documentId: string, signal?: AbortSignal, maxBytes?: number) {
+    if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) throw new RangeError('Invalid PDF size limit.');
     const active = this.requireSession();
     const course = routeId(courseId);
     const topic = routeId(documentId);
@@ -212,7 +212,7 @@ export class BrightspaceClient<S> {
       if (!document) throw new BrightspaceError('document_unavailable', 'Select an available PDF in Brightspace.');
       const url = this.path('le', `${course}/content/topics/${topic}/file`);
       const response = await this.request(active.fetch, url, operation, true);
-      const bytes = await readPdf(response, operation, Math.min(maxBytes, maxPdfBytes));
+      const bytes = await readPdf(response, operation, maxBytes ?? Number.POSITIVE_INFINITY);
       assertRunning(operation);
       const revisionHint = response.headers.get('etag') ?? response.headers.get('last-modified') ?? document.revisionHint;
       return {
@@ -356,7 +356,7 @@ export class BrightspaceClient<S> {
       response = await fetcher(url, {
         method: 'GET', redirect: 'manual',
         headers: { Accept: file ? 'application/pdf, application/octet-stream' : 'application/json' },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(file ? 60_000 : 30_000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(file ? 15 * 60_000 : 30_000)]),
       });
     } catch {
       assertRunning(signal);

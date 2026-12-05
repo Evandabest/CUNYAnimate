@@ -8,10 +8,12 @@ import { createBrightspaceWorkspace } from './brightspace-workspace';
 import { checkBrightspaceBrowsing, createBrowsingFixture } from './browsing-smoke';
 import { createLocalIngestionClient } from './document-sync.mts';
 import { createLessonJobs } from './lesson-jobs.mts';
+import { createFixtureMaterialLibrary, createMaterialLibrary } from './material-library.mts';
 import { checkFixtureScreen, recordQuestionSubmissions } from './smoke';
 import { createSourceReview } from './source-review.mts';
 import { createFixtureWorkspace, workspaceScenario } from './workspace-fixture';
 import { registerWorkspaceHandlers } from './workspace-ipc';
+import { createFixtureLessonLibrary, createLessonLibrary } from './lesson-library.mts';
 
 const appOrigin = 'cunyanimate://desktop';
 const appUrl = `${appOrigin}/index.html`;
@@ -36,7 +38,8 @@ const browsingFixture = browsingSmoke ? createBrowsingFixture(restoreBrowsing,
   jobSmoke ? Buffer.from(process.env.CUNYANIMATE_SMOKE_PDF ?? '', 'base64') : undefined) : undefined;
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'cunyanimate', privileges: { standard: true, secure: true } },
+  // stream: lets <video> seek with Range requests against the lessons/ route.
+  { scheme: 'cunyanimate', privileges: { standard: true, secure: true, stream: true } },
 ]);
 
 if ((smoke || brightspaceSmoke || browsingSmoke) && process.env.CUNYANIMATE_SMOKE_PROFILE) {
@@ -95,7 +98,12 @@ void app.whenReady().then(async () => {
     await runBrightspaceSmoke();
     return;
   }
+  let lessons = createFixtureLessonLibrary();
   protocol.handle('cunyanimate', (request) => {
+    const media = /^cunyanimate:\/\/desktop\/lessons\/([A-Za-z0-9_-]{1,128})\/(video|captions)$/.exec(request.url);
+    if (media && request.method === 'GET') {
+      return lessons.media(media[1], media[2] as 'video' | 'captions', request.headers.get('Range'));
+    }
     const file = rendererFiles.get(request.url);
     return request.method === 'GET' && file
       ? net.fetch(file)
@@ -134,7 +142,9 @@ void app.whenReady().then(async () => {
       });
     });
   }
-  registerWorkspaceHandlers(workspace, review, createLessonJobs(liveWorkspace?.sources, service), (event) => {
+  const library = useFixture ? createFixtureMaterialLibrary() : createMaterialLibrary(service ? liveWorkspace?.sources : undefined);
+  lessons = useFixture ? createFixtureLessonLibrary() : createLessonLibrary(service ? liveWorkspace?.sources : undefined, service);
+  registerWorkspaceHandlers(workspace, review, createLessonJobs(liveWorkspace?.sources, service), library, lessons, (event) => {
     const sender = event.senderFrame;
     return event.sender === mainWindow?.webContents && sender !== null && sender === event.sender.mainFrame && sender.url === appUrl;
   });

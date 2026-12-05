@@ -54,7 +54,7 @@ test('only sends the v1 source fields and PDF bytes with local credentials', asy
       assert.equal(course, courseId);
       assert.equal(document, documentId);
       assert.equal(signal.aborted, false);
-      assert.equal(limit, 25 * 1024 * 1024);
+      assert.equal(limit, undefined);
       return { bytes, metadata: { ...metadata, cookie: 'fixture-brightspace-cookie', token: 'fixture-brightspace-token' } };
     },
   });
