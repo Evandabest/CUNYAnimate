@@ -68,11 +68,12 @@ export function RenameLesson({ lesson, rename, done }: {
   );
 }
 
-export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect }: {
+export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect, onRegenerate }: {
   desktop: LessonLibraryAdapter;
   refreshKey: number;
   courseTitle: (courseId: string) => string | undefined;
   reconnect: () => void;
+  onRegenerate?: (lesson: LessonVideo) => void;
 }) {
   const [library, setLibrary] = useState<Library>({ status: 'loading' });
   const [selected, setSelected] = useState<string>();
@@ -141,6 +142,10 @@ export function LessonLibrary({ desktop, refreshKey, courseTitle, reconnect }: {
                   <strong>{lesson.title}</strong>
                   <span className="hint">{courseTitle(lesson.courseId) ?? 'Course lesson'} · {formatDate(lesson.createdAt)} · {formatDuration(lesson.durationSeconds)}</span>
                 </button>
+              )}
+              {renaming !== lesson.videoId && onRegenerate && lesson.question && (
+                <button type="button" className="secondary" aria-label={`Regenerate ${lesson.title}`}
+                  onClick={() => onRegenerate(lesson)}>Regenerate</button>
               )}
               {renaming !== lesson.videoId && (
                 <button type="button" className="secondary" aria-label={`Rename ${lesson.title}`}

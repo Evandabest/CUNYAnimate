@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type DesktopApi, type LessonJob, type SourcePreview } from '../shared/desktop';
+import { QUESTION_MAX_LENGTH, type ConnectionState, type Course, type CourseDocument, type DesktopApi, type LessonJob, type LessonVideo, type SourcePreview } from '../shared/desktop';
 import { LessonJobPanel } from './lesson-job';
 import { MaterialPicker } from './material-picker';
 import { LessonLibrary } from './lesson-player';
@@ -133,6 +133,15 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
   });
   useEffect(() => { sessionStorage.setItem('course-view', courseView); }, [courseView]);
   const lessonReady = useCallback(() => setLessonsVersion(value => value + 1), []);
+  const [draft, setDraft] = useState<{ id: number; question: string }>();
+  const regenerate = useCallback((lesson: LessonVideo) => {
+    if (courses.status !== 'ready') return;
+    const course = courses.items.find(item => item.courseId === lesson.courseId);
+    if (!course) return;
+    if (courseView !== 'all' && course.status !== courseView) setCourseView('all');
+    setSelectedCourse(course);
+    setDraft(previous => ({ id: (previous?.id ?? 0) + 1, question: lesson.question }));
+  }, [courses, courseView]);
   const courseTitle = useCallback((courseId: string) =>
     courses.status === 'ready' ? courses.items.find(course => course.courseId === courseId)?.title : undefined, [courses]);
 
@@ -220,7 +229,8 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
         )}
       </section>
       {selectedCourse ? (
-        <QuestionForm key={selectedCourse.courseId} desktop={desktop} reconnect={reconnect} course={selectedCourse} onLessonReady={lessonReady} />
+        <QuestionForm key={`${selectedCourse.courseId}:${draft?.id ?? 0}`} desktop={desktop} reconnect={reconnect}
+          course={selectedCourse} onLessonReady={lessonReady} draft={draft?.question} />
       ) : (
         <section className="question-panel" aria-labelledby="question-heading">
           <h2 id="question-heading">Ask a study question</h2>
@@ -229,17 +239,20 @@ function ConnectedWorkspace({ desktop, reconnect }: WorkspaceProps) {
       )}
     </div>
     {desktop.mode === 'brightspace' && (
-      <LessonLibrary desktop={desktop} refreshKey={lessonsVersion} courseTitle={courseTitle} reconnect={reconnect} />
+      <LessonLibrary desktop={desktop} refreshKey={lessonsVersion} courseTitle={courseTitle} reconnect={reconnect}
+        onRegenerate={regenerate} />
     )}
     </>
   );
 }
 
-function QuestionForm({ desktop, reconnect, course, onLessonReady }: WorkspaceProps & { course: Course; onLessonReady: () => void }) {
+function QuestionForm({ desktop, reconnect, course, onLessonReady, draft }: WorkspaceProps & {
+  course: Course; onLessonReady: () => void; draft?: string;
+}) {
   const [documents, setDocuments] = useState<LoadState<CourseDocument>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [documentId, setDocumentId] = useState('');
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(draft ?? '');
   const [validation, setValidation] = useState('');
   const [preview, setPreview] = useState<SourcePreview>();
   const [job, setJob] = useState<LessonJob>();
@@ -251,6 +264,13 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady }: WorkspacePr
   const [indexRefresh, setIndexRefresh] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const active = useRef(false);
+
+  // CA-709: a regenerated prompt arrives ready to edit.
+  useEffect(() => {
+    if (draft === undefined) return;
+    textarea.current?.focus();
+    textarea.current?.scrollIntoView({ block: 'center' });
+  }, [draft]);
   const visiblePreview = useRef<string | undefined>(undefined);
   const reviewRequest = useRef(0);
 
