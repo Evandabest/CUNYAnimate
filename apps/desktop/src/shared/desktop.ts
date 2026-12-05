@@ -86,6 +86,8 @@ export interface LessonJob {
   state: 'queued' | 'running' | 'completed' | 'failed' | 'canceled';
   stage: 'planning' | 'synthesis' | 'rendering' | 'validation' | null;
   attempt: number;
+  /** 0 to 1 while queued, running or completed (CA-707). */
+  progress?: number;
   error?: WorkspaceError;
 }
 

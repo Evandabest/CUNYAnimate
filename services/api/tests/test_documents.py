@@ -8,7 +8,7 @@ import pytest
 from cunyanimate_api import AppConfig, create_app, ingest
 from cunyanimate_api.ingest import search
 
-from .conftest import TOKEN
+from .conftest import LATEST_SCHEMA, TOKEN
 from .pdf_factory import make_encrypted_pdf, make_pdf
 
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -67,7 +67,7 @@ def test_migration_0002_creates_tables_and_fts(config, app):
     conn = sqlite3.connect(config.db_path)
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
     assert {"documents", "revisions", "chunks", "chunks_fts"} <= names
-    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 4
+    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == LATEST_SCHEMA
     conn.close()
     create_app(config)  # re-run is a no-op
 

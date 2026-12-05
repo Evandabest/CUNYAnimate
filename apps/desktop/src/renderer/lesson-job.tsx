@@ -99,6 +99,12 @@ export function LessonJobPanel({ initialJob, desktop, reconnect, refreshSources,
     <section className="source-preview" aria-labelledby="lesson-job-heading">
       <h3 id="lesson-job-heading">Lesson progress</h3>
       <p role="status">{status(job)} · Attempt {job.attempt}</p>
+      {running && (
+        <div className="job-progress">
+          <progress id="lesson-progress" max={1} value={job.progress ?? 0} aria-label="Lesson progress" />
+          <span aria-hidden="true">{Math.round((job.progress ?? 0) * 100)}%</span>
+        </div>
+      )}
       {lesson && <LessonPlayer lesson={lesson} label="Your new lesson" />}
       {job.error && <p role="alert">{job.error.message}</p>}
       {feedback && <p role="alert">{feedback}</p>}

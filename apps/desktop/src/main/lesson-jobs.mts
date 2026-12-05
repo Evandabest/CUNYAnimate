@@ -44,7 +44,10 @@ export function readLessonJob(value: unknown, expectedId?: string): LessonJob {
   const serviceError = job.error as { code?: unknown } | undefined;
   const code = typeof serviceError?.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(serviceError.code)
     ? serviceError.code : 'worker_failed';
+  const progress = typeof job.progress === 'number' && Number.isFinite(job.progress)
+    ? Math.min(1, Math.max(0, job.progress)) : undefined;
   return { jobId: job.job_id, state: job.state, stage: job.stage, attempt: job.attempt,
+    ...(progress !== undefined ? { progress } : {}),
     ...(job.state === 'failed' ? { error: { code, message: message(code) } } : {}) };
 }
 

@@ -141,6 +141,7 @@ class LiveWorker:
             source_manifest = render_storyboard(
                 frozen, ctx.workspace, self.voice, self.renderer,
                 progress=progress, cancelled=ctx.cancel.is_set, limits=self.limits,
+                fraction=getattr(ctx, "fraction", lambda done: None),
             )
         except RenderCancelled:
             raise WorkerCancelled() from None

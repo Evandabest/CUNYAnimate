@@ -20,7 +20,7 @@ from cunyanimate_api import AppConfig, create_app, db as dbmod, ingest
 from cunyanimate_api.fake_worker import FakeWorker
 from cunyanimate_api.jobs import JobManager, STAGES
 
-from .conftest import TOKEN
+from .conftest import LATEST_SCHEMA, TOKEN
 from .test_contracts import REGISTRY, SCHEMAS
 from .pdf_factory import make_pdf
 from .test_documents import AUTH, activate, meta, post
@@ -126,8 +126,8 @@ def test_migration_0004_upgrades_schema_3_database(tmp_path):
         "INSERT INTO previews VALUES ('p1','acct-1','course-1',NULL,'q','[]','2030-01-01T00:00:00+00:00',"
         "'2030-01-01T01:00:00+00:00',NULL)")
     conn.close()
-    assert dbmod.run_migrations(db_path) == 4
-    assert dbmod.run_migrations(db_path) == 4
+    assert dbmod.run_migrations(db_path) == LATEST_SCHEMA
+    assert dbmod.run_migrations(db_path) == LATEST_SCHEMA
     conn = sqlite3.connect(db_path)
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert {"jobs", "evidence_snapshots", "videos", "job_stage_log"} <= names
@@ -148,7 +148,7 @@ def test_schema_3_database_with_indexed_pdf_upgrades_and_generates(tmp_path, mon
     monkeypatch.undo()
 
     app, client, manager, _ = build(cfg)  # upgrades to 4 and reconciles an empty store
-    assert client.get("/v1/health").get_json()["schema_version"] == 4
+    assert client.get("/v1/health").get_json()["schema_version"] == LATEST_SCHEMA
     activate(client)
     new_job(client)
     manager.run_one()
@@ -809,3 +809,52 @@ def test_published_lessons_are_copied_to_the_lessons_folder_when_configured(tmp_
         assert json.loads((folder / "lesson.json").read_text())["video_id"] == video["video_id"]
     finally:
         manager.shutdown()
+
+
+def test_job_progress_moves_forward_through_stages_and_ends_at_one(config):
+    # CA-707: overall progress follows the stage spans and the worker's fraction within a stage.
+    seen = []
+
+    worker = FakeWorker()
+
+    app, client, manager, _ = build(config, worker=worker)
+    activate(client)
+    seed(client)
+    job_id = new_job(client)
+
+    def watch():
+        seen.append(status(client, job_id).get_json()["progress"])
+
+    original = FakeWorker.run
+
+    def run(self, ctx):
+        stage_progress = ctx.progress
+
+        def progress(stage):
+            stage_progress(stage)
+            watch()
+            if stage == "rendering":
+                for done in (0.2, 0.5, 0.4, 1.0):  # 0.4 must not move the bar backwards
+                    ctx.fraction(done)
+                    watch()
+
+        ctx.progress = progress
+        return original(self, ctx)
+
+    worker.run = run.__get__(worker)
+    try:
+        manager.run_one()
+        final = status(client, job_id).get_json()
+    finally:
+        manager.shutdown()
+    assert seen[0] == 0.0
+    assert seen == sorted(seen), seen
+    assert 0.6 < seen[seen.index(max(s for s in seen if s < 0.95))] <= 0.95
+    assert final["state"] == "completed" and final["progress"] == 1.0
+    JOB_V.validate(final)
+
+
+def test_queued_job_reports_zero_progress(env):
+    app, client, manager, _ = env
+    job = status(client, new_job(client)).get_json()
+    assert job["state"] == "queued" and job["progress"] == 0.0

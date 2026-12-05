@@ -50,6 +50,7 @@ def validated_storyboard(frozen):
 def render_storyboard(
     frozen: FrozenStoryboard | dict, work_dir: Path, voice: Voice, renderer, *,
     progress=lambda stage: None, cancelled=lambda: False, limits=WorkerLimits(),
+    fraction=lambda done: None,
 ) -> Path:
     """Return the final source manifest path in a private, unique attempt directory."""
 
@@ -76,9 +77,10 @@ def render_storyboard(
         synthesis_checkpoint = stage_checkpoint(check_workspace, limits.synthesis_seconds, "Narration synthesis")
         progress("synthesizing")
         clips = []
-        for scene in storyboard["scenes"]:
+        for index, scene in enumerate(storyboard["scenes"]):
             synthesis_checkpoint()
             clips.append(synthesize_scene(scene, voice, audio / f'{scene["id"]}.wav', synthesis_checkpoint))
+            fraction((index + 1) / len(storyboard["scenes"]))
 
         synthesis_checkpoint()
         progress("timing")
@@ -96,7 +98,10 @@ def render_storyboard(
             renderer.render(workspace, render_checkpoint, limits=limits)
         else:
             render_checkpoint = stage_checkpoint(check_workspace, limits.render_seconds, "Toolkit render")
-            renderer.render(workspace, render_checkpoint)
+            if getattr(renderer, "reports_progress", False):
+                renderer.render(workspace, render_checkpoint, fraction=fraction)
+            else:
+                renderer.render(workspace, render_checkpoint)
         render_checkpoint()
         render_seconds = monotonic() - render_started
         check_workspace()

@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from cunyanimate_api import AppConfig, create_app, previews
 from cunyanimate_api.errors import ServiceError
 
-from .conftest import TOKEN
+from .conftest import LATEST_SCHEMA, TOKEN
 from .pdf_factory import make_pdf
 from .test_contracts import REGISTRY, SCHEMAS
 from .test_documents import AUTH, activate, meta, post
@@ -302,7 +302,7 @@ def test_requires_token_and_scope(seeded):
 
 def test_migration_0003_creates_previews(config, app):
     conn = sqlite3.connect(config.db_path)
-    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 4
+    assert conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == LATEST_SCHEMA
     assert conn.execute("SELECT name FROM sqlite_master WHERE name='previews'").fetchone()
     conn.close()
 

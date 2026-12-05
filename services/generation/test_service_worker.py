@@ -30,13 +30,15 @@ class Planner:
 
 
 def context(tmp_path, cancel=None):
-    stages = []
+    stages, reported = [], []
     workspace = tmp_path / "job"
     workspace.mkdir()
-    return WorkerContext(
+    ctx = WorkerContext(
         job_id="job-1", snapshot=evidence_fixture(), origin_links={}, workspace=workspace,
-        cancel=cancel or threading.Event(), progress=stages.append,
-    ), stages
+        cancel=cancel or threading.Event(), progress=stages.append, fraction=reported.append,
+    )
+    ctx.reported = reported
+    return ctx, stages
 
 
 @needs_ffmpeg
@@ -53,6 +55,7 @@ def test_live_worker_returns_a_publishable_manifest(tmp_path):
         assert path.is_file() and path.is_relative_to(ctx.workspace.resolve())
     assert stages == ["planning", "synthesis", "timing", "rendering", "validation"]
     assert planner.calls == [(evidence_fixture()["question"], True)]
+    assert ctx.reported == [0.5, 1.0]  # CA-707: one report per narrated scene
 
 
 @pytest.mark.parametrize("code, job_code", [
@@ -145,9 +148,12 @@ def test_frame_renderer_produces_a_validated_lesson(tmp_path):
     from services.generation.ca304.worker import render_storyboard
     from services.generation.service_worker import DEFAULT_BROWSER, SERVICE_LIMITS
     storyboard = FixtureStoryboardPlanner().plan(evidence_fixture(), evidence_fixture()["question"], OutputBudget())
+    reported = []
     manifest = render_storyboard(storyboard, tmp_path, FakeVoice([(76_000, []), (84_000, [])]),
-                                 FrameRenderer(Path(DEFAULT_BROWSER)), limits=SERVICE_LIMITS)
+                                 FrameRenderer(Path(DEFAULT_BROWSER)), limits=SERVICE_LIMITS, fraction=reported.append)
     assert (manifest.parent / "lesson.mp4").stat().st_size > 0
+    rendering = reported[2:]  # after the two narration reports
+    assert rendering == sorted(rendering) and rendering[-1] == 1.0 and len(rendering) > 2
 
 
 @pytest.mark.skipif(sys.platform != "darwin"

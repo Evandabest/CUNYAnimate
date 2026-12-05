@@ -254,11 +254,12 @@ class FrameRenderer:
     """Renders workspace/lesson.mp4 from lecture.json, timeline.json and narration.wav."""
 
     name = "chrome-screenshots+ffmpeg"
+    reports_progress = True  # CA-707: render() accepts fraction=
 
     def __init__(self, browser: Path):
         self.browser = browser.resolve()
 
-    def render(self, workspace: Path, checkpoint):
+    def render(self, workspace: Path, checkpoint, fraction=lambda done: None):
         if sys.platform != "darwin":
             raise RuntimeError("Render isolation requires macOS.")
         ffmpeg = shutil.which("ffmpeg")
@@ -305,8 +306,10 @@ class FrameRenderer:
                     start_new_session=True,
                 )
                 boundaries = [frame for frame, _ in changes] + [total]
-                for (first, state), following in zip(changes, boundaries[1:]):
+                for shot_index, ((first, state), following) in enumerate(zip(changes, boundaries[1:])):
                     checkpoint()
+                    # Screenshots are most of the work; encoding the rest is the last 10%.
+                    fraction(0.9 * shot_index / len(changes))
                     chrome.send("Runtime.evaluate", {"expression": f"window.renderState({json.dumps(state)})",
                                                      "awaitPromise": True}, checkpoint=checkpoint)
                     shot = chrome.send("Page.captureScreenshot", {"format": "jpeg", "quality": JPEG_QUALITY,
@@ -326,6 +329,7 @@ class FrameRenderer:
                         pass
                 if encoder.returncode:
                     raise RuntimeError("FFmpeg could not encode the lesson.")
+                fraction(1.0)
             finally:
                 if encoder and encoder.poll() is None:
                     stop_process_group(encoder)
