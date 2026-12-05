@@ -128,7 +128,10 @@ type CourseView = 'current' | 'archived' | 'all';
 type CourseTab = 'ask' | 'lessons' | 'materials';
 
 function visibleCourses(items: Course[], view: CourseView) {
-  return view === 'all' ? items : items.filter(course => course.status === view);
+  const shown = view === 'all' ? items : items.filter(course => course.status === view);
+  // Classes (with a course code) first, by code; other Brightspace spaces (trainings, resources) after.
+  const key = (course: Course) => parseCourseName(course.title).code ?? '\uffff';
+  return [...shown].sort((a, b) => key(a).localeCompare(key(b), undefined, { numeric: true }));
 }
 
 function plural(count: number, word: string) {
@@ -367,9 +370,9 @@ function CourseView({ desktop, reconnect, course, lessonsVersion, onLessonReady,
         )}
       </TabPanel>
       <TabPanel idPrefix={prefix} id="materials" active={tab === 'materials'}>
-        <section className="panel" aria-labelledby="materials-heading">
+        <section className="panel" aria-labelledby="course-materials-heading">
           <div className="panel-head">
-            <h2 id="materials-heading">Lecture materials</h2>
+            <h2 id="course-materials-heading">Lecture materials</h2>
             {live && documents.status !== 'loading' && <button className="secondary" onClick={refreshMaterials}>Refresh materials</button>}
           </div>
           {documents.status === 'loading' && <p role="status">Loading lecture materials…</p>}
@@ -420,13 +423,16 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, draft, docume
 
   // Refreshing the course's materials starts the question over with the new list.
   const firstMaterials = useRef(materialsVersion);
+  // Lectures Brightspace refused or removed stay out of the list until the materials refresh.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (materialsVersion === firstMaterials.current) return;
     setDocumentId('');
+    setGone(new Set());
     clearFeedback();
   }, [materialsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const materials = documents.status === 'ready' ? documents.items : [];
+  const materials = documents.status === 'ready' ? documents.items.filter(item => !gone.has(item.documentId)) : [];
   const hasPdf = materials.some((document) => document.supported);
   const selectedDocument = materials.find((document) => document.documentId === documentId && document.supported);
   // A live course-wide search can only find lectures already indexed on this device.
@@ -477,7 +483,10 @@ function QuestionForm({ desktop, reconnect, course, onLessonReady, draft, docume
       else if (result.error.code === 'access_denied' || result.error.code === 'document_unavailable') {
         const problem = result.error.code === 'access_denied' ? 'Access to this lecture was denied.' : 'This lecture is no longer available.';
         setFeedback(`${problem} Choose another lecture or course.`);
-        if (selectedDocument) setDocumentId('');
+        if (selectedDocument) {
+          setDocumentId('');
+          setGone(current => new Set([...current, selectedDocument.documentId]));
+        }
       } else if (desktop.mode === 'fixture' && result.error.code === 'internal_error') {
         setFeedback('Could not submit your question. Try again.');
       } else setFeedback(result.error.message);

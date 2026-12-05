@@ -92,7 +92,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     ['undefined', 'undefined', 'undefined', 'undefined', '']);
 
   if (!restore) {
-    await visible('.connection-status', 'Disconnected');
+    await visible('.connection-status', 'Not signed in');
     assert.deepEqual(await run(`Promise.all([
       window.desktop.connect('unexpected'), window.desktop.disconnect('unexpected'),
       window.desktop.getConnectionState('unexpected'), window.desktop.listCourses('unexpected'),
@@ -118,7 +118,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
   assert.equal(isSaved(), true);
 
   if (exerciseJobs) {
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
     await visible('#lecture', 'connector-lecture.pdf');
     await run(`{
       const lecture = document.querySelector('#lecture');
@@ -144,11 +144,11 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
 
   if (!restore) {
     fixture.nextDocuments = 'denied';
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
     await visible('[role=alert]', 'Brightspace denied access');
     await click('button', 'Retry materials');
   } else {
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
   }
   await visible('#lecture', 'connector-lecture.pdf');
   assert.equal(await run(`document.querySelector('button[type=submit]').textContent.trim()`), 'Review sources');
@@ -169,7 +169,7 @@ export async function checkBrightspaceBrowsing(contents: WebContents, setup: Ret
     await visible('#connect-heading', 'Session expired');
     await click('button', 'Sign in again');
     await visible('.courses', 'Synthetic Connector Course');
-    await click('input[value="910001"]');
+    await click('.course-row[data-course-id="910001"]');
     await visible('#lecture', 'connector-lecture.pdf');
   }
 

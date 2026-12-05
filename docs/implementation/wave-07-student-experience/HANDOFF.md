@@ -8,8 +8,8 @@ Written 2026-12-04 at the end of a coding session, for the next one. Branch: `wa
 | --- | --- |
 | CA-701 – CA-712 | Done, committed, each verified against the live app with a real Brightspace account. |
 | CA-716 — LaTeX notes with TikZ diagrams | Done and committed (added mid-wave at the student's request). Unit and sandbox tests pass; **not yet checked end to end in the live app** (see "Next steps"). |
-| CA-713 — Per-course tabs | Mostly done in the WIP commit `b82ddbd`. |
-| CA-714 — Interface revamp | Started in the same WIP commit: structure done, **stylesheet not written**. |
+| CA-713 — Per-course tabs | Done (WIP `b82ddbd` + the CA-713/714 commit). |
+| CA-714 — Interface revamp | Done: new stylesheet, smoke scripts updated, screenshots checked at 1440×900 and 1024×768 in the live app. Remaining polish: a 720px-wide screenshot, a contrast audit of the header select, and a live end-to-end click-through of the Notes PDF (CA-716). |
 | CA-715 — README | Not started. |
 
 Test status at the WIP commit:
@@ -17,9 +17,9 @@ Test status at the WIP commit:
 - Python: `services/api/.venv/bin/python -m pytest -q services` gives 460 passed.
 - `bash scripts/check-ca503.sh` passes.
 - Desktop: `npx tsc --noEmit` is clean, and `npm run test:sync` gives 32 passed.
-- **`npm run smoke` fails** in the `ready` scenario ("Timed out waiting for courses after keyboard connection"). This is expected: the smoke scripts still look for the old radio list. See below.
+- `npm run smoke`: all 13 runs pass (11 workspace scenarios + 2 browsing), after the CA-713/714 commit.
 
-## Finish CA-713 / CA-714
+## CA-713 / CA-714 (now finished; kept for reference)
 
 ### What the WIP commit changed
 
@@ -133,3 +133,10 @@ Throughout this session the work happened in a scratch clone. `origin` is the lo
   A deny-by-default profile made Tectonic abort silently. Compiles use `--only-cached`, so any new package or font size must be added to `WARMUP_BODY` and warmed once.
 - **Text fitting (CA-703):** board text is fitted in the frame page by `fitScene` in `ca304/frames.py`. The JS helpers are named `spanOf` and `topOf` because a function named `top` collides with `window.top`.
 - **Archived courses:** `courseStatus` in `packages/brightspace/src/client.ts` uses IsActive and EndDate, then the CUNY term prefix with 21 days of grace.
+
+## Update (later in the same session)
+
+- The stylesheet was written to the design plan above; smoke.ts uses `.course-row[data-course-id]` or `#course-switcher`, the new Tab order, and arrow keys on the course tabs; browsing-smoke expects the status text "Not signed in".
+- A lecture Brightspace denies is dropped from the Ask list again until the materials refresh (a regression from the refactor, caught by the `denied` smoke).
+- The home list sorts courses with a code first, by code; trainings without a code come after.
+- **Next:** CA-716 live check, CA-715 README, full suites, then push to GitHub and open the PR (see "Next steps after that").
